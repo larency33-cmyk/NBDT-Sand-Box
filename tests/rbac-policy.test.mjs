@@ -1,16 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allowedRecordWrite,canManage} from '../server/rbac-policy.mjs';
+import {allowedRecordWrite,canManage,assignableRoles,ownerIdentity} from '../server/rbac-policy.mjs';
 const actor=(role,enabled=true)=>({role,enabled});
 const key='nbdt_project_ship';
-const base={id:'ship',name:'Ship',startDate:'2026-01-05',systems:[{id:'one',name:'System',description:'Original',checkSheetData:{configuration:[{id:'c',label:'Check',completed:false}]}}],tasks:[],members:[],issues:[]};
-test('only active super admin manages accounts',()=>{for(const r of ['viewer','editor','admin'])assert.equal(canManage(actor(r)),false);assert.equal(canManage(actor('super_admin')),true);assert.equal(canManage(actor('super_admin',false)),false);});
-test('viewer and suspended roles cannot write',()=>{for(const a of [actor('viewer'),actor('admin',false)])assert.equal(allowedRecordWrite(a,key,base,base),false);});
-test('editor can update checks and tracker but cannot edit definitions',()=>{
- const next=structuredClone(base);next.systems[0].checkSheetData.configuration[0].completed=true;next.tasks.push({id:'task',status:'Completed'});
- assert.equal(allowedRecordWrite(actor('editor'),key,base,next),true);
- next.systems[0].description='Unauthorized';assert.equal(allowedRecordWrite(actor('editor'),key,base,next),false);
- assert.equal(allowedRecordWrite(actor('editor'),key,base,{...base,systems:[]}),false);
- assert.equal(allowedRecordWrite(actor('editor'),key,base,{...base,startDate:'2026-01-06'}),false);
-});
-test('admin can change systems, only owner initializes projects',()=>{assert.equal(allowedRecordWrite(actor('admin'),key,base,{...base,systems:[]}),true);assert.equal(allowedRecordWrite(actor('admin'),key,null,base),false);assert.equal(allowedRecordWrite(actor('super_admin'),key,null,base),true);});
+const base={id:'ship',name:'Ship',startDate:'2026-01-05',systems:[],tasks:[],members:[],issues:[]};
+test('only active super admin manages accounts; no editor role or self-promotion',()=>{for(const r of ['viewer','editor','admin'])assert.equal(canManage(actor(r)),false);assert.equal(canManage(actor('super_admin')),true);assert.equal(canManage(actor('super_admin',false)),false);assert.deepEqual(assignableRoles,['viewer','admin']);});
+test('guest, former editor and suspended users cannot write',()=>{for(const a of [actor('viewer'),actor('editor'),actor('admin',false)])assert.equal(allowedRecordWrite(a,key,base,base),false);});
+test('admin can edit, create projects and settings but cannot write user roles',()=>{assert.equal(allowedRecordWrite(actor('admin'),key,base,{...base,startDate:'2026-02-01'}),true);assert.equal(allowedRecordWrite(actor('admin'),key,null,base),true);assert.equal(allowedRecordWrite(actor('admin'),'nbdt_projects_list',null,[{id:'ship',name:'Ship'}]),true);assert.equal(allowedRecordWrite(actor('admin'),'nbdt_users',null,{}),false);});
+test('owner must match verified immutable tenant and object id, not email',()=>{const tenant='11111111-1111-1111-1111-111111111111',oid='22222222-2222-2222-2222-222222222222';const u={tenantId:tenant,objectId:oid,id:tenant+':'+oid,username:'owner@example.test'};const env={NBDT_SUPER_ADMIN_OID:oid};assert.equal(ownerIdentity(u,{tenantId:tenant},env),true);assert.equal(ownerIdentity({...u,objectId:''},{tenantId:tenant},env),false);assert.equal(ownerIdentity({...u,tenantId:'other'},{tenantId:tenant},env),false);assert.equal(ownerIdentity(u,{tenantId:tenant},{}),false);});

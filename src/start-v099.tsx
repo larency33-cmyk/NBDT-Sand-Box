@@ -50,10 +50,10 @@ function WelcomeGate(){
           return;
         }
         rememberCorporateIdentity(session.user);
-        const {user}=await workspaceApi('identity');
+        const {user,storageMode}=await workspaceApi('identity');
         if(!active)return;
         if(user.id!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
-        setCorporateUser({...session.user,...user});
+        setCorporateUser({...session.user,...user,storageMode:storageMode||'shared'});
         window.dispatchEvent(new Event('nbdt-role'));
         clearTimeout(expiryTimer);
         expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());

@@ -1,7 +1,7 @@
 import pg from 'pg';
 import {getSsoSettings} from './sso-config.mjs';
 import {readSession} from './sso-cookies.mjs';
-import {allowedRecordWrite,assignableRoles,canManage,recordKind,uuid} from './rbac-policy.mjs';
+import {allowedRecordWrite,assignableRoles,canManage,recordKind,uuid,ownerIdentity} from './rbac-policy.mjs';
 const {Pool}=pg;
 let pool;
 const norm=v=>String(v||'').trim().toLowerCase();
@@ -9,7 +9,7 @@ class HttpError extends Error{constructor(status,message){super(message);this.st
 const fail=(status,message)=>{throw new HttpError(status,message);};
 const deny=()=>fail(403,'Permission denied.');
 const bad=()=>fail(400,'Invalid request.');
-const view=u=>({id:u.id,username:u.username,name:u.name,email:u.email,role:u.role,enabled:u.enabled,createdAt:u.created_at,lastLoginAt:u.last_login_at});
+const view=u=>({id:u.id,username:u.username,name:u.name,email:u.email,role:u.role==='editor'?'viewer':u.role,enabled:u.enabled,createdAt:u.created_at,lastLoginAt:u.last_login_at});
 async function readBody(req){
  let raw=req.body;
  if(raw===undefined){let n=0;const chunks=[];for await(const chunk of req){n+=Buffer.byteLength(chunk);if(n>3*1024*1024)fail(413,'Request too large.');chunks.push(Buffer.from(chunk));}raw=Buffer.concat(chunks).toString('utf8');}
@@ -26,12 +26,15 @@ async function actorFor(db,session,settings,env){
  const u=session.user,oid=norm(u.objectId),ownerOid=norm(env.NBDT_SUPER_ADMIN_OID);
  if(!uuid.test(ownerOid)||!norm(env.NBDT_SUPER_ADMIN_EMAIL))fail(503,'Corporate owner configuration is incomplete.');
  if(!uuid.test(oid)||u.id.toLowerCase()!==settings.tenantId+':'+oid)fail(401,'Please sign out and sign in again.');
- const id=settings.tenantId+':'+oid,owner=oid===ownerOid;
+ const id=settings.tenantId+':'+oid,owner=ownerIdentity(u,settings,env);
  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['user:'+id]);
  const old=(await db.query('SELECT * FROM nbdt_users WHERE id=$1 FOR UPDATE',[id])).rows[0];
- if(owner&&!old&&norm(u.username)!==norm(env.NBDT_SUPER_ADMIN_EMAIL))deny();
+ if(owner&&old?.role!=='super_admin'&&norm(u.username)!==norm(env.NBDT_SUPER_ADMIN_EMAIL))deny();
  if(old?.role==='super_admin'&&!owner)deny();
- if(owner&&old&&old.role!=='super_admin')fail(503,'Owner account requires administrator migration.');
+ if(owner&&old&&old.role!=='super_admin'){
+  await db.query('UPDATE nbdt_users SET role=$1,enabled=true WHERE id=$2',['super_admin',id]);
+  await audit(db,settings.tenantId,id,'owner.activate',id,{role:old.role},{role:'super_admin'});
+ }
  const row=(await db.query('INSERT INTO nbdt_users(id,tenant_id,object_id,username,name,email,role,last_session) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET username=EXCLUDED.username,name=EXCLUDED.name,email=EXCLUDED.email,last_login_at=CASE WHEN nbdt_users.last_session IS DISTINCT FROM EXCLUDED.last_session THEN now() ELSE nbdt_users.last_login_at END,last_session=EXCLUDED.last_session RETURNING *',[id,settings.tenantId,oid,u.username,u.name,u.email,owner?'super_admin':'viewer',session.expiresAt])).rows[0];
  if(!row.enabled)deny();
  if(!old)await audit(db,settings.tenantId,id,'user.register',id,null,{role:row.role});
@@ -50,12 +53,16 @@ export function createRbacHandler(env=process.env){
    if(req.method==='POST'&&(req.headers.origin!==settings.baseUrl||req.headers['x-nbdt-csrf']!=='1'))deny();
    const input=req.method==='POST'?await readBody(req):null;
    const action=req.method==='GET'?new URL(req.url,settings.baseUrl).searchParams.get('action')||'identity':input.action;
-   if(!env.NBDT_DATABASE_URL)fail(503,'Shared corporate storage is not configured.');
+   if(!env.NBDT_DATABASE_URL){
+    // Explicit unconfigured preview only; never grant elevated roles or pretend registration is shared.
+    if(req.method==='GET'&&action==='identity')return send(200,{storageMode:'preview',user:{...session.user,role:'viewer',enabled:true}});
+    fail(503,'Shared corporate storage is not configured.');
+   }
    pool??=new Pool({connectionString:env.NBDT_DATABASE_URL,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});
    db=await pool.connect();await db.query('BEGIN');
    const actor=await actorFor(db,session,settings,env);
    let result;
-   if(req.method==='GET'&&action==='identity')result={user:view(actor)};
+   if(req.method==='GET'&&action==='identity')result={storageMode:'shared',user:view(actor)};
    else if(req.method==='GET'&&action==='records')result={records:(await db.query('SELECT key,value,version FROM nbdt_records WHERE tenant_id=$1',[tenant])).rows.map(r=>({key:r.key,value:JSON.stringify(r.value),version:Number(r.version)}))};
    else if(req.method==='GET'&&action==='users'){
     if(!canManage(actor))deny();
@@ -71,15 +78,21 @@ export function createRbacHandler(env=process.env){
     const next=(await db.query('UPDATE nbdt_users SET role=$1,enabled=$2 WHERE id=$3 RETURNING *',[input.role,input.enabled,target.id])).rows[0];
     await audit(db,tenant,actor.id,action,target.id,{role:target.role,enabled:target.enabled},{role:next.role,enabled:next.enabled});result={user:view(next)};
    }else if(req.method==='POST'&&action==='record.write'){
-    const {key,version,value}=input;
-    if(typeof key!=='string'||!recordKind(key)||!Number.isSafeInteger(version)||version<0||typeof value!=='string')bad();
-    let next;try{next=JSON.parse(value);}catch{bad();}
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[tenant+':'+key]);
-    const old=(await db.query('SELECT * FROM nbdt_records WHERE tenant_id=$1 AND key=$2 FOR UPDATE',[tenant,key])).rows[0];
-    if(Number(old?.version||0)!==version)fail(409,'Another user changed this record. Reload before saving.');
-    if(!allowedRecordWrite(actor,key,old?.value??null,next))deny();
-    await db.query('INSERT INTO nbdt_records(tenant_id,key,value,version) VALUES($1,$2,$3::jsonb,$4) ON CONFLICT(tenant_id,key) DO UPDATE SET value=EXCLUDED.value,version=EXCLUDED.version',[tenant,key,JSON.stringify(next),version+1]);
-    await audit(db,tenant,actor.id,action,key,old?.value??null,next);result={version:version+1};
+    const entries=input.entries??[input];
+    if(!Array.isArray(entries)||entries.length<1||entries.length>12||new Set(entries.map(x=>x?.key)).size!==entries.length)bad();
+    const versions={};
+    for(const entry of [...entries].sort((a,b)=>String(a?.key).localeCompare(String(b?.key)))){
+     const {key,version,value}=entry||{};
+     if(typeof key!=='string'||!recordKind(key)||!Number.isSafeInteger(version)||version<0||typeof value!=='string')bad();
+     let next;try{next=JSON.parse(value);}catch{bad();}
+     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[tenant+':'+key]);
+     const old=(await db.query('SELECT * FROM nbdt_records WHERE tenant_id=$1 AND key=$2 FOR UPDATE',[tenant,key])).rows[0];
+     if(Number(old?.version||0)!==version)fail(409,'Another user changed this record. Reload before saving.');
+     if(!allowedRecordWrite(actor,key,old?.value??null,next))deny();
+     await db.query('INSERT INTO nbdt_records(tenant_id,key,value,version) VALUES($1,$2,$3::jsonb,$4) ON CONFLICT(tenant_id,key) DO UPDATE SET value=EXCLUDED.value,version=EXCLUDED.version',[tenant,key,JSON.stringify(next),version+1]);
+     await audit(db,tenant,actor.id,action,key,old?.value??null,next);versions[key]=version+1;
+    }
+    result={versions,version:versions[input.key]};
    }else bad();
    await db.query('COMMIT');send(200,result);
   }catch(e){if(db)try{await db.query('ROLLBACK');}catch{}send(e instanceof HttpError?e.status:503,{error:e instanceof HttpError?e.message:'Corporate storage is unavailable.'});}
