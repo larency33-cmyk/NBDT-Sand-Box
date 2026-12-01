@@ -118,6 +118,7 @@ export function createSsoHandlers({ environment = process.env, configuration = l
       if (!claims || claims.tid !== settings.tenantId || !claims.sub || !Number.isFinite(claims.exp)) throw Error('Invalid identity.');
       const user = {
         id: settings.tenantId + ':' + textClaim(claims.oid || claims.sub),
+        objectId: textClaim(claims.oid), // Verified directory object ID.
         tenantId: settings.tenantId,
         name: textClaim(claims.name || claims.preferred_username || claims.email || 'Corporate user'),
         username: textClaim(claims.preferred_username || claims.email || claims.sub),
