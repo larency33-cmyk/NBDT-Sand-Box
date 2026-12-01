@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SignInPage} from './signin-v099';
 import {rootCallbackTarget} from './sso-callback-route.mjs';
+import {workspaceApi} from './demo-store.mjs';
 import {
   SIGNOUT_EVENT_KEY, clearLegacyEntry, corporateErrorMessage, corporateLoginPath,
   fetchCorporateSession, getCorporateUser, rememberCorporateIdentity, setCorporateUser,
@@ -33,7 +34,7 @@ function WelcomeGate(){
 
     const lock=(message='')=>{
       clearTimeout(expiryTimer);
-      setCorporateUser(null);clearLegacyEntry();workspaceMounted.current=false;
+      setCorporateUser(null);clearLegacyEntry();workspaceMounted.current=false;workspaceRequest=null;
       if(active){setWorkspace(null);setBusy(false);if(message)setError(message);}
     };
     const check=async()=>{
@@ -44,17 +45,23 @@ function WelcomeGate(){
         if(!active)return;
         if(!session){lock(workspaceMounted.current?'Your session has ended. Please sign in again.':'');return;}
         const previous=getCorporateUser();
-        if(previous&&previous.id!==session.user.id){
+        if(previous&&previous.id!==session.user.id.toLowerCase()){
           lock('The signed-in account has changed. Please sign in again.');
           return;
         }
         rememberCorporateIdentity(session.user);
-        setCorporateUser(session.user);
+        clearLegacyEntry();
+        const {user,storageMode}=await workspaceApi('identity');
+        if(!active)return;
+        if(user.id.toLowerCase()!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
+        if(previous?.storageMode&&previous.storageMode!==(storageMode||'shared')){location.reload();return;}
+        setCorporateUser({...session.user,...user,id:user.id.toLowerCase(),storageMode:storageMode||'shared'});
+        window.dispatchEvent(new Event('nbdt-role'));
         clearTimeout(expiryTimer);
         expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());
         if(!/^\/signin\/?$/.test(location.pathname)&&!workspaceMounted.current){
           const module=await loadWorkspace();
-          if(!active||getCorporateUser()?.id!==session.user.id)return;
+          if(!active||getCorporateUser()?.id!==session.user.id.toLowerCase())return;
           workspaceMounted.current=true;
           setWorkspace(()=>module.Workspace);
         }
@@ -84,14 +91,11 @@ function WelcomeGate(){
   return Workspace?<Workspace/>:<SignInPage onEnter={signIn} busy={busy} error={error}/>;
 }
 
-// The root URL registered in Entra must remain unchanged. Vercel may
-// serve the SPA on that URL before applying the query-conditional rewrite.
-// Do not start the session gate until the server consumes the response.
+// Forward an OAuth response even if the host serves static HTML before rewrites.
 const callbackTarget=rootCallbackTarget(location.href);
 if(callbackTarget){
   location.replace(callbackTarget);
 }else if(/^\/api\/auth\/callback\/?$/.test(location.pathname)){
-  // An incorrectly routed callback must fail closed, never retry itself.
   location.replace('/signin?auth_error=callback_unavailable');
 }else{
   createRoot(document.getElementById('root')!).render(<WelcomeGate/>);

@@ -9,6 +9,9 @@ exports.mockCorporateSession=async(context,{signedIn=false}={})=>{
     if(url.pathname==='/api/auth/session'){
       if(html){await route.fulfill({status:200,contentType:'text/html',body:'<html>Misrouted API</html>'});return;}
       await route.fulfill({status:available?200:503,contentType:'application/json',body:JSON.stringify(!available?{error:'configuration'}:authenticated?{authenticated:true,user,expiresAt:expiresAt??Date.now()+3600000}:{authenticated:false,user:null})});
+    }else if(url.pathname==='/api/auth/workspace'){
+      const action=url.searchParams.get('action');
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(action==='identity'?{user:{...user,enabled:true},storageMode:'preview'}:{records:[]})});
     }else if(url.pathname==='/api/auth/login'){
       authenticated=true;
       const target=url.searchParams.get('returnTo')||'/';

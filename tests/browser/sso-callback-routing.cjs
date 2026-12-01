@@ -23,6 +23,12 @@ const {chromium}=require('playwright');
    sessionCount++;if(!authenticated)unexpectedSession=true;
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(authenticated?{authenticated:true,user:{id:'fixture',name:'Test Employee',username:'test@example.test',role:'viewer'},expiresAt:Date.now()+60000}:{authenticated:false,user:null})});
   });
+  // Test-only shared storage fixture for the staging branch.
+  await context.route('**/api/auth/workspace?*',async route=>{
+   const action=new URL(route.request().url()).searchParams.get('action');
+   const body=action==='identity'?{user:{id:'fixture',name:'Test Employee',username:'test@example.test',role:'viewer',enabled:true},storageMode:'shared'}:action==='records'?{records:[]}:{error:'Unexpected write'};
+   await route.fulfill({status:['identity','records'].includes(action)?200:403,contentType:'application/json',body:JSON.stringify(body)});
+  });
   const page=await context.newPage();
   await page.goto(origin+'/'+callbackQuery);
   await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();

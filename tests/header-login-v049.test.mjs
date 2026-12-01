@@ -15,9 +15,9 @@ test('Issue Tracker title inherits the same 15px origin as the other page titles
  assert.match(css,/\.nb34-hero \.nb34-heading-row\.nb45-primary-header/);
  assert.match(css,/padding-top:33px!important/);
 });
-test('Sign in is portaled to document body, not clipped by application layout',()=>{
+test('Permission notice is portaled to document body, not clipped by application layout',()=>{
  assert.match(app,/import \{ createPortal \} from 'react-dom';/);
- assert.match(app,/showAdminAuthModal&&createPortal\(<LoginModal[^;]*document\.body\)/);
+ assert.match(app,/showAdminAuthModal&&createPortal\(<PermissionNotice[^;]*document\.body\)/);
  assert.match(css,/body>\.nb47-modal-scrim\s*\{[^}]*inset:0!important;/s);
  assert.match(css,/body>\.nb47-modal-scrim\s*\{[^}]*height:100dvh!important;/s);
  assert.match(css,/z-index:10000!important/);

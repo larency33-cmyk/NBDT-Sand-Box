@@ -9,7 +9,7 @@ import {seedReferenceReport} from './src/reference-report.mjs';
 import {renameMember,addMember,removeMember} from './src/members.mjs';
 import {syncTrackerTeam,reorderTrackerMember,setTrackerNotOnSite,reassignUnlinkedTrackerTask} from './src/tracker-team.mjs';
 import {ProfileGuide as SystemGuide,DataTools,StoreStatus} from './src/enhancements';
-import {initDemoStore,demoStorage,commitRecord} from './src/demo-store.mjs';
+import {initDemoStore,demoStorage,commitRecord,commitRecords} from './src/demo-store.mjs';
 import {Tracker as WeeklyTracker,Report,Overview,SystemCreate} from './src/workspace';
 import {AssignmentPage} from './src/assignment-page-v052';
 import {ASSIGNMENT_STORAGE_KEY,initialAssignmentRoster,projectWithAssignmentOwners,resolveAssignmentOwner,systemMatchesAssignmentOwner,setSystemAssignmentOwner} from './src/assignment-roster.mjs';
@@ -72,7 +72,8 @@ import './nbdt-registry-v096.css';
 import './nbdt-registry-v107.css';
 import './nbdt-registry-v108.css';
 import './nbdt-tracker-v090.css';
-import {usePocAccess,AccessChip,LoginModal,AdminConsole} from './src/access-control-v047';
+import {useCorporateAccess,AccessChip,PermissionNotice,AdminConsole} from './src/access-control-v047';
+import {StorageSetupNotice} from './src/storage-setup-v132';
 import {IssueTrackerBoard} from './src/issue-tracker-v034';
 import {DEVICE_TYPES,registryCardFields,registryVisualType,guideTechnicalValues,registryVisibleDescription} from './src/registry-metadata.mjs';
 import {DeviceTypeIcon} from './src/device-type-icon';
@@ -1902,7 +1903,7 @@ const App = () => {
   useEffect(()=>{assignmentRosterRef.current=assignmentRoster;},[assignmentRoster]);
   const assignmentQueue=useRef<Promise<any>>(Promise.resolve());
   const changeAssignment=(updater:(roster:any)=>any)=>{
-    if(!isAdmin) return Promise.reject(Error('Administrator sign-in required'));
+    if(!isAdmin) return Promise.reject(Error('Administrator permission required'));
     const operation=async()=>{
       const previous=assignmentRosterRef.current;
       const next=updater(previous);
@@ -1936,13 +1937,10 @@ const App = () => {
 
   const [lastUserProjectsSync, setLastUserProjectsSync] = useState(0);
 
-  const handleUserProjectsChange = (memberId: string, updatedProjects: UserProject[]) => {
-    const timestamp = Date.now();
-    setUserProjects(prev => ({
-      ...prev,
-      [memberId]: updatedProjects
-    }));
-    setLastUserProjectsSync(timestamp);
+  const handleUserProjectsChange = async (memberId: string, updatedProjects: UserProject[]) => {
+    if(!isAdmin)return;
+    const next={...userProjects,[memberId]:updatedProjects};
+    try{await commitRecord('nbdt_user_projects',JSON.stringify(next));setUserProjects(next);setLastUserProjectsSync(Date.now());}catch(error:any){alert(error.message);}
   };
 
   useEffect(() => {
@@ -1989,9 +1987,10 @@ const App = () => {
   const [hoveredTaskInfo, setHoveredTaskInfo] = useState<{ task: RoadmapTask, memberName: string, config: any, isMilestone: boolean, rect: DOMRect } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
-  const access=usePocAccess();
-  const isAdmin=Boolean(access.user);
-  const isSuperAdmin=access.user?.role==='super_admin';
+  const access=useCorporateAccess();
+  const isAdmin=access.user?.enabled===true&&access.user?.storageMode!=='preview'&&['admin','super_admin'].includes(access.user?.role||'');
+  const canEdit=isAdmin;
+  const isSuperAdmin=isAdmin&&access.user?.role==='super_admin';
   const showAdminAuthModal=access.showLogin;
   const setShowAdminAuthModal=access.setShowLogin;
   const setAdminPassInput=(_ignored:string)=>{};
@@ -2274,7 +2273,7 @@ const App = () => {
       const route=readAppRoute(window.location.href);
       if(route.projectId && route.projectId!==project.id){
         if(projects.some(p=>p.id===route.projectId)){setRouteError('');void switchProject(route.projectId,true);}
-        else setRouteError('Project not found in this browser. You may need to import its project backup.');
+        else setRouteError('Project not found in the active project list.');
         return;
       }
       setRouteError('');
@@ -2308,120 +2307,56 @@ const App = () => {
     window.history.replaceState({nbdt:true},'',guidePath(projectRef.current.id,systemId,selection));
   };
 
-  const createNewProject = (name: string) => {
-    if (!isSuperAdmin) return;
-    const id = name.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now().toString().slice(-4);
-    const newMeta = { id, name };
-    
-    const newProj: ProjectData = {
-      id,
-      name,
-      tasks: [],
-      members: [],
-      systems: [],
-      issues: [],
-      startDate: '2026-01-05',
-      updatedAt: Date.now()
-    };
-    
-    const updatedProjectsList = [...projects, newMeta];
-    setProjects(updatedProjectsList);
-    setProject(newProj);
-    setActiveTabRaw('overview');setActiveCheckSheetSys(null);
-    window.history.pushState({nbdt:true},'',sectionPath(id,'overview'));
-    updatedAtRef.current = newProj.updatedAt;
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    if (!LOCAL_UI_MODE && db) set(ref(db, `nbdt/projects_data/${id}`), newProj);
-    
+  // Project metadata and its record are saved atomically before UI state changes.
+  const saveProjectPair=async(meta:ProjectMeta[],record?:ProjectData)=>{
+    const entries=[{key:'nbdt_projects_list',value:JSON.stringify(meta)}];
+    if(record)entries.push({key:'nbdt_project_'+record.id,value:JSON.stringify(record)});
+    await commitRecords(entries);
+    setProjects(meta);
+  };
+  const openNewProject=(next:ProjectData)=>{
+    projectRef.current=next;setProject(next);setActiveTabRaw('overview');setActiveCheckSheetSys(null);
+    window.history.pushState({nbdt:true},'',sectionPath(next.id,'overview'));updatedAtRef.current=next.updatedAt;
     setIsProjectMenuOpen(false);
   };
-
-  const copyProject = (id: string) => {
-    if (!isSuperAdmin) return;
-    const sourceMeta = projects.find(p => p.id === id);
-    if (!sourceMeta) return;
-
-    const newId = `${id}-copy-${Date.now().toString().slice(-4)}`;
-    const newName = `${sourceMeta.name} (Copy)`;
-    
-    // Get source data
-    let sourceData: ProjectData;
-    if (id === project.id) {
-      sourceData = { ...project };
-    } else {
-      const saved = uiStorage.getItem(`nbdt_project_${id}`);
-      if (saved) {
-        sourceData = JSON.parse(saved);
-      } else {
-        return;
-      }
-    }
-
-    const newData: ProjectData = {
-      ...sourceData,
-      id: newId,
-      name: newName,
-      updatedAt: Date.now()
-    };
-
-    const updatedProjectsList = [...projects, { id: newId, name: newName }];
-    setProjects(updatedProjectsList);
-    setProject(newData);
-    setActiveTabRaw('overview');setActiveCheckSheetSys(null);
-    window.history.pushState({nbdt:true},'',sectionPath(newId,'overview'));
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    if (!LOCAL_UI_MODE && db) set(ref(db, `nbdt/projects_data/${newId}`), newData);
-    
-    setIsProjectMenuOpen(false);
+  const createNewProject=async(name:string)=>{
+    if(!isAdmin)return;
+    const id='project-'+crypto.randomUUID();
+    const next:ProjectData={id,name,tasks:[],members:[],systems:[],issues:[],startDate:'2026-01-05',updatedAt:Date.now()};
+    try{await saveProjectPair([...projects,{id,name}],next);openNewProject(next);}catch(error:any){alert(error.message);}
   };
-
-  const renameProject = (id: string, newName: string) => {
-    if (!isSuperAdmin) return;
-    const updatedProjectsList = projects.map(p => p.id === id ? { ...p, name: newName } : p);
-    setProjects(updatedProjectsList);
-    
-    if (id === project.id) {
-      handleAction(prev => ({ ...prev, name: newName }));
-    } else if (!LOCAL_UI_MODE && db) {
-      // If not current project, we still need to update its data in Firebase if it exists
-      get(ref(db, `nbdt/projects_data/${id}`)).then(snapshot => {
-        if (snapshot.exists()) {
-          const data = snapshot.val();
-          set(ref(db, `nbdt/projects_data/${id}`), { ...data, name: newName, updatedAt: Date.now() });
-        }
-      });
-    }
-    
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    setEditingProjectId(null);
+  const copyProject=async(id:string)=>{
+    if(!isAdmin)return;
+    const source=projects.find(p=>p.id===id);if(!source)return;
+    const saved=uiStorage.getItem('nbdt_project_'+id);
+    const data=id===projectRef.current.id?projectRef.current:saved?JSON.parse(saved):null;
+    if(!data){alert('Save the source project before copying.');return;}
+    const next={...data,id:'project-'+crypto.randomUUID(),name:source.name+' (Copy)',updatedAt:Date.now()};
+    try{await saveProjectPair([...projects,{id:next.id,name:next.name}],next);openNewProject(next);}catch(error:any){alert(error.message);}
   };
-
-  const deleteProject = (id: string) => {
-    if (!isSuperAdmin) return;
-    if (projects.length <= 1) return;
-
-    const remainingProjects = projects.filter(p => p.id !== id);
-    setProjects(remainingProjects);
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), remainingProjects);
-    if (!LOCAL_UI_MODE && db) remove(ref(db, `nbdt/projects_data/${id}`));
-    
-    if (id === project.id) {
-      const nextProj = remainingProjects[0];
-      if (nextProj) switchProject(nextProj.id);
-    }
-    setDeletingProjectId(null);
+  const renameProject=async(id:string,name:string)=>{
+    if(!isAdmin)return;
+    const saved=uiStorage.getItem('nbdt_project_'+id);
+    const data=id===projectRef.current.id?projectRef.current:saved?JSON.parse(saved):null;
+    if(!data){alert('Save the project before renaming.');return;}
+    const next={...data,name,updatedAt:Date.now()};
+    try{await saveProjectPair(projects.map(p=>p.id===id?{...p,name}:p),next);
+      if(id===projectRef.current.id){projectRef.current=next;setProject(next);}setEditingProjectId(null);
+    }catch(error:any){alert(error.message);}
+  };
+  const deleteProject=async(id:string)=>{
+    if(!isAdmin||projects.length<=1)return;
+    const remaining=projects.filter(p=>p.id!==id);
+    // Remove from active project list. Retain the archived record for recovery/audit.
+    try{await saveProjectPair(remaining);if(id===projectRef.current.id)await switchProject(remaining[0].id);setDeletingProjectId(null);}
+    catch(error:any){alert(error.message);}
   };
 
   const projectRef=useRef(project);useEffect(()=>{projectRef.current=project;},[project]);
   const actionQueue=useRef<Promise<any>>(Promise.resolve());
   const handleAction=(updater:(prev:ProjectData)=>ProjectData)=>{
     const operation=async()=>{
+      if(!canEdit)throw Error('Editing permission required.');
       const previous=projectRef.current;
       const updated=updater(previous);
       const changes=deriveProjectActivity(previous,updated);
@@ -2437,7 +2372,7 @@ const App = () => {
   // Reconcile Tracker roster from Assignment on load and whenever staff changes.
   // Preserve all historical task records without creating synthetic employee rows.
   useEffect(()=>{
-    if(syncTrackerTeam(project,assignmentRoster)===project)return;
+    if(!canEdit||syncTrackerTeam(project,assignmentRoster)===project)return;
     void handleAction(prev=>syncTrackerTeam(prev,assignmentRosterRef.current))
       .catch(error=>console.warn('Could not synchronize Weekly Tracker staff with Assignment.',error));
   },[project,assignmentRoster]);
@@ -2904,7 +2839,7 @@ const App = () => {
                           <div className={`w-2 h-2 rounded-full ${p.id === project.id ? 'bg-indigo-400' : 'bg-slate-700'}`} />
                           <span className="text-xs font-bold truncate flex-1 text-left">{p.name}</span>
                           
-                          {isSuperAdmin && (
+                          {isAdmin && (
                             <div className="hidden group-hover:flex items-center gap-1">
                               {deletingProjectId === p.id ? (
                                 <div className="flex items-center gap-1 animate-in fade-in zoom-in-95">
@@ -2937,7 +2872,7 @@ const App = () => {
                     </div>
                   ))}
                 </div>
-                {isSuperAdmin && (
+                {isAdmin && (
                   <div className="p-2 border-t border-slate-800 bg-slate-900/50">
                     {isCreatingProject ? (
                       <div className="p-2 flex flex-col gap-2">
@@ -3019,16 +2954,13 @@ const App = () => {
                <Users className="w-6 h-6 shrink-0" />
                {isSidebarExpanded && <span className="text-xs font-black tracking-widest uppercase truncate">Assignment</span>}
             </button>
-           {isSuperAdmin && <button onClick={()=>setActiveTab('administration')} className={'nb47-sidebar-admin '+(activeTab==='administration'?'nb47-sidebar-admin-selected':'')}><ShieldCheck size={20}/>{isSidebarExpanded&&<span>Administration</span>}</button>}
+           {isSuperAdmin && <button onClick={()=>setActiveTab('administration')} className={'nb47-sidebar-admin '+(activeTab==='administration'?'nb47-sidebar-admin-selected':'')}><ShieldCheck size={20}/>{isSidebarExpanded&&<span>User Management</span>}</button>}
          </nav>
 
          <div className="nb48-sidebar-bottom mt-auto px-3 pb-4 flex flex-col gap-3">
             <AccessChip
               user={access.user}
               expanded={isSidebarExpanded}
-              onLogin={openLogin}
-              onLogout={()=>{access.logout();if(activeTab==='administration')setActiveTab('overview');}}
-              onManage={()=>setActiveTab('administration')}
             />
 
             <button 
@@ -3044,49 +2976,50 @@ const App = () => {
       <button className="nb-mobile-menu" type="button" aria-label="Toggle navigation" aria-expanded={mobileNav} onClick={()=>setMobileNav(!mobileNav)}>☰ Menu</button>
       <main className={"flex-1 flex flex-col overflow-hidden relative "+(draftSystem||draftTask?"nb-editing-profile":"")}>
         <StoreStatus/>
+        <StorageSetupNotice/>
         {routeError&&<section className="nb-route-error" role="alert"><h1>Link unavailable</h1><p>{routeError}</p><button className="nb-button nb-primary" onClick={()=>{setRouteError('');setActiveTab('overview');}}>Open current project overview</button></section>}
-        {activeTab==='administration' && (isSuperAdmin&&access.user?<AdminConsole user={access.user} onSessionChange={access.refresh}/>:<section className="nb47-not-authorized"><Lock size={23}/><h2>Super Admin only</h2><p>Sign in as Super Admin to manage accounts.</p><button onClick={openLogin}>Sign in</button></section>)}
+        {activeTab==='administration' && (isSuperAdmin&&access.user?<AdminConsole user={access.user}/>:<section className="nb47-not-authorized"><Lock size={23}/><h2>Super Admin only</h2><p>Only the designated corporate Super Admin can manage accounts.</p><button onClick={()=>setActiveTab('overview')}>Back to overview</button></section>)}
         {activeTab==='assignment' && <AssignmentPage roster={assignmentRoster} isAdmin={isAdmin} onAuth={openLogin} onChange={changeAssignment}/>}
         {activeTab==='overview' && <Overview project={displayProject} onNavigate={setActiveTab} onOpenSystem={(systemId:string)=>{const sys=displayProject.systems.find((item:any)=>item.id===systemId);if(sys)openGuide(sys);else setActiveTab('systems');}}/> }
-        {activeTab === 'roadmap' && isWeeklyFocus && <WeeklyTracker project={trackerProject} isAdmin={isAdmin}
+        {activeTab === 'roadmap' && isWeeklyFocus && <WeeklyTracker project={trackerProject} isAdmin={canEdit}
         onQuickTaskReassign={async(taskId:string,personId:string)=>{
-          if(!isAdmin)throw Error('Admin sign-in required to reassign historical tasks.');
+          if(!canEdit)throw Error('Admin permission required to reassign historical tasks.');
           await handleAction(prev=>reassignUnlinkedTrackerTask(syncTrackerTeam(prev,assignmentRosterRef.current),taskId,personId));
         }}
         onMemberReorder={async(fromId:string,toId:string,placement:'before'|'after')=>{
-          if(!isAdmin)throw Error('Admin sign-in required to reorder the team.');
+          if(!canEdit)throw Error('Admin permission required to reorder the team.');
           await handleAction(prev=>reorderTrackerMember(syncTrackerTeam(prev,assignmentRosterRef.current),fromId,toId,placement));
         }}
         onWeekPresenceToggle={async(personId:string,weekNumber:number,notOnSite:boolean)=>{
-          if(!isAdmin)throw Error('Admin sign-in required to change on-site presence.');
+          if(!canEdit)throw Error('Admin permission required to change on-site presence.');
           await handleAction(prev=>setTrackerNotOnSite(syncTrackerTeam(prev,assignmentRosterRef.current),personId,weekNumber,notOnSite));
-        }} canConfigureProject={isSuperAdmin} onAuth={openLogin} onQuickTaskEdit={async(taskId:string,changes:any)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to edit a task.');
+        }} canConfigureProject={isAdmin} onAuth={openLogin} onQuickTaskEdit={async(taskId:string,changes:any)=>{
+          if(!canEdit)throw Error('Admin permission required to edit a task.');
           await handleAction(prev=>quickEditTask(syncTrackerTeam(prev,assignmentRosterRef.current),taskId,changes));
         }} onQuickTaskTransfer={async(taskId:string,memberId:string,startWeek:number)=>{
-          if(!isAdmin)throw Error('Admin sign-in required to reassign a task.');
+          if(!canEdit)throw Error('Admin permission required to reassign a task.');
           await handleAction(prev=>quickReassignTask(syncTrackerTeam(prev,assignmentRosterRef.current),taskId,{memberId,startWeek}));
         }} onQuickTaskDelete={async(taskId:string)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to delete a task.');
+          if(!canEdit)throw Error('Admin permission required to delete a task.');
           await handleAction(prev=>quickDeleteTask(prev,taskId));
         }} onQuickTaskMove={async(taskId:string,sourceWeek:number,direction:'next'|'previous')=>{
-          if(!isAdmin)throw Error('Sign in as Admin to move a task.');
+          if(!canEdit)throw Error('Admin permission required to move a task.');
           if(direction==='previous'){
             await handleAction(prev=>quickMoveTaskToPreviousWeek(prev,taskId,sourceWeek,crypto.randomUUID(),crypto.randomUUID()));
           }else{
             await handleAction(prev=>quickMoveTaskToNextWeek(prev,taskId,sourceWeek,crypto.randomUUID(),crypto.randomUUID()));
           }
         }} onMilestoneSave={async(values:any,id:string)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to change milestones.');
+          if(!canEdit)throw Error('Admin permission required to change milestones.');
           await handleAction(prev=>quickSaveMilestone(prev,values,id));
         }} onMilestoneDelete={async(id:string)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to delete milestones.');
+          if(!canEdit)throw Error('Admin permission required to delete milestones.');
           await handleAction(prev=>quickDeleteMilestone(prev,id));
         }} onQuickTaskSave={async(taskId:string,changes:any)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to change a task.');
+          if(!canEdit)throw Error('Admin permission required to change a task.');
           await handleAction(prev=>quickSetTaskStatus(prev,taskId,changes));
         }} onQuickTaskCreate={async(data:any)=>{
-          if(!isAdmin)throw Error('Sign in as Admin to add a task.');
+          if(!canEdit)throw Error('Admin permission required to add a task.');
           if(Array.isArray(data.labels)){
             const ids=data.labels.map(()=>crypto.randomUUID());
             await handleAction(prev=>quickCreateAssignments(syncTrackerTeam(prev,assignmentRosterRef.current),data,ids));
@@ -3094,12 +3027,12 @@ const App = () => {
             await handleAction(prev=>quickCreateAssignment(syncTrackerTeam(prev,assignmentRosterRef.current),data,crypto.randomUUID()));
           }
         }} onMemberRename={async(id:string,name:string)=>{
-          if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(prev=>renameMember(prev,id,name));
+          if(!canEdit)throw Error('Administrator permission required');await handleAction(prev=>renameMember(prev,id,name));
         }} onMemberCreate={async(name:string)=>{
-          if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(prev=>addMember(prev,crypto.randomUUID(),name));
+          if(!canEdit)throw Error('Administrator permission required');await handleAction(prev=>addMember(prev,crypto.randomUUID(),name));
         }} onMemberDelete={async(id:string)=>{
-          if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(prev=>removeMember(prev,id));
-        }} onProjectStartChange={async(value:string)=>{if(!isSuperAdmin)throw Error('Super Admin required to change project start date');if(!validDate(value))throw Error('Enter a valid project start date');if(value===projectRef.current.startDate)return;const offset=Math.round((Date.parse(value+'T12:00:00Z')-Date.parse(projectRef.current.startDate+'T12:00:00Z'))/DAY_MS);await handleAction(p=>({...p,startDate:value,tasks:p.tasks.map(t=>t.isMilestone&&t.date?{...t,date:shiftISODate(t.date,offset)}:t)}));setCurrentStartWeek(Math.max(1,Math.min(520,(currentWeekIndex(value,project.timezone||'Europe/Paris')||0)+1)));const url=new URL(location.href);url.searchParams.delete('week');url.searchParams.delete('selectedWeek');window.history.replaceState({nbdt:true},'',url.pathname+url.search);}} week={focusedWeekIndex} setWeek={(w:number)=>{const start=clampWeekViewport(w);setCurrentStartWeek(start+1);const url=new URL(location.href);url.searchParams.set('week',String(start+1));window.history.replaceState({nbdt:true},'',url.pathname+url.search);}}/> }
+          if(!canEdit)throw Error('Administrator permission required');await handleAction(prev=>removeMember(prev,id));
+        }} onProjectStartChange={async(value:string)=>{if(!isAdmin)throw Error('Administrator permission required to change project start date');if(!validDate(value))throw Error('Enter a valid project start date');if(value===projectRef.current.startDate)return;const offset=Math.round((Date.parse(value+'T12:00:00Z')-Date.parse(projectRef.current.startDate+'T12:00:00Z'))/DAY_MS);await handleAction(p=>({...p,startDate:value,tasks:p.tasks.map(t=>t.isMilestone&&t.date?{...t,date:shiftISODate(t.date,offset)}:t)}));setCurrentStartWeek(Math.max(1,Math.min(520,(currentWeekIndex(value,project.timezone||'Europe/Paris')||0)+1)));const url=new URL(location.href);url.searchParams.delete('week');url.searchParams.delete('selectedWeek');window.history.replaceState({nbdt:true},'',url.pathname+url.search);}} week={focusedWeekIndex} setWeek={(w:number)=>{const start=clampWeekViewport(w);setCurrentStartWeek(start+1);const url=new URL(location.href);url.searchParams.set('week',String(start+1));window.history.replaceState({nbdt:true},'',url.pathname+url.search);}}/> }
         {activeTab === 'systems' && !activeCheckSheetSys && !draftSystem && (
           <section className="nb-registry-page" aria-label="System Registry">
             <header className="nb-registry-heading nb45-primary-header">
@@ -3132,14 +3065,14 @@ const App = () => {
             <div className="nb51-registry-scroll" role="region" aria-label="Systems list" tabIndex={0}>
             {filteredSystems.length>0 ? <div className="nb-registry-grid">
               {filteredSystems.map(sys=><SystemRegistryCard key={sys.id} sys={displayProject.systems.find(s=>s.id===sys.id)||sys} project={displayProject} assignmentRoster={assignmentRoster} isAdmin={isAdmin} onAssignOwner={(systemName:string,personId:string)=>changeAssignment((current:any)=>setSystemAssignmentOwner(current,systemName,personId))} onUpdateDescription={(id:string,description:string)=>handleAction(prev=>({...prev,systems:prev.systems.map(system=>system.id===id?{...system,description}:system)}))}
-                onDeleteSystem={async(id:string)=>{if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(prev=>deleteRegistrySystem(prev,id));}}
+                onDeleteSystem={async(id:string)=>{if(!isAdmin)throw Error('Administrator permission required');await handleAction(prev=>deleteRegistrySystem(prev,id));}}
                 setActiveCheckSheetSys={openGuide}/>)}
             </div> : <div className="nb-registry-empty"><Database size={28}/><h2>No systems found</h2><p>Try different filters or clear the search.</p></div>}
             </div>
           </section>
         )}
 
-        {activeTab==='systems' && activeCheckSheetSys && <SystemGuide key={activeCheckSheetSys.id+'-'+String(guideOpenEdit)} sys={displayProject.systems.find(s=>s.id===activeCheckSheetSys.id)||activeCheckSheetSys} project={displayProject} isAdmin={isAdmin} onClose={closeGuide} initialEdit={guideOpenEdit} initialRoute={readAppRoute(window.location.href)} onNavigationChange={(selection:any)=>updateGuideRoute(activeCheckSheetSys.id,selection)} onDeleteSystem={async(systemId:string)=>{if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(prev=>deleteRegistrySystem(prev,systemId));closeGuide();}} onUpdateSystem={async(next:SystemInfo)=>{if(!isAdmin)throw Error('Administrator sign-in required');await handleAction(p=>({...p,systems:p.systems.map(s=>s.id===next.id?next:s)}));setActiveCheckSheetSys(next);}}/>}
+        {activeTab==='systems' && activeCheckSheetSys && <SystemGuide key={activeCheckSheetSys.id+'-'+String(guideOpenEdit)} sys={displayProject.systems.find(s=>s.id===activeCheckSheetSys.id)||activeCheckSheetSys} project={displayProject} isAdmin={canEdit} onClose={closeGuide} initialEdit={guideOpenEdit} initialRoute={readAppRoute(window.location.href)} onNavigationChange={(selection:any)=>updateGuideRoute(activeCheckSheetSys.id,selection)} onDeleteSystem={async(systemId:string)=>{if(!isAdmin)throw Error('Administrator permission required');await handleAction(prev=>deleteRegistrySystem(prev,systemId));closeGuide();}} onUpdateSystem={async(next:SystemInfo)=>{if(!canEdit)throw Error('Administrator permission required');await handleAction(p=>({...p,systems:p.systems.map(s=>s.id===next.id?next:s)}));setActiveCheckSheetSys(next);}}/>}
         {/* --- List of Applications Modal --- */}
         {activeAppListSys && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-6">
@@ -3417,7 +3350,7 @@ const App = () => {
 
               </div>
             </header>
-            <Report project={displayProject} isAdmin={isAdmin} onRequestAdmin={()=>{setShowAdminAuthModal(true);setAdminPassInput('');}} onSystemChange={(next:SystemInfo)=>{if(!isAdmin)return Promise.reject(Error('Administrator sign-in required'));return handleAction(p=>({...p,systems:p.systems.map(s=>s.id===next.id?(s.name===next.name&&resolveAssignmentOwner(assignmentRoster,s.name).status!=='none'?{...next,reportOwnerName:s.reportOwnerName}:next):s)}));}} onSystemCreate={(next:SystemInfo)=>{if(!isAdmin)return Promise.reject(Error('Administrator sign-in required'));return handleAction(p=>({...p,systems:[...p.systems,next]}));}} onSystemDelete={(id:string)=>{if(!isAdmin)return Promise.reject(Error('Administrator sign-in required'));return handleAction(p=>deleteRegistrySystem(p,id));}}/>
+            <Report project={displayProject} isAdmin={isAdmin} onRequestAdmin={()=>{setShowAdminAuthModal(true);setAdminPassInput('');}} onSystemChange={(next:SystemInfo)=>{if(!isAdmin)return Promise.reject(Error('Administrator permission required'));return handleAction(p=>({...p,systems:p.systems.map(s=>s.id===next.id?(s.name===next.name&&resolveAssignmentOwner(assignmentRoster,s.name).status!=='none'?{...next,reportOwnerName:s.reportOwnerName}:next):s)}));}} onSystemCreate={(next:SystemInfo)=>{if(!isAdmin)return Promise.reject(Error('Administrator permission required'));return handleAction(p=>({...p,systems:[...p.systems,next]}));}} onSystemDelete={(id:string)=>{if(!isAdmin)return Promise.reject(Error('Administrator permission required'));return handleAction(p=>deleteRegistrySystem(p,id));}}/>
           </div>
         )}
 
@@ -3531,8 +3464,8 @@ const App = () => {
 
         {/* --- Dialogs & Modals --- */}
 
-        {draftSystem && <SystemCreate key={draftSystem.id} sys={draftSystem} project={project} isAdmin={isAdmin} onClose={()=>setDraftSystem(null)} onSave={async(next:SystemInfo)=>{if(!isAdmin)throw Error('Administrator sign-in required');await saveSystem(next);openGuideForEdit(next);}}/>}
-        {showAdminAuthModal&&createPortal(<LoginModal onClose={()=>setShowAdminAuthModal(false)} onLogin={access.login}/>,document.body)}
+        {draftSystem && <SystemCreate key={draftSystem.id} sys={draftSystem} project={project} isAdmin={isAdmin} onClose={()=>setDraftSystem(null)} onSave={async(next:SystemInfo)=>{if(!isAdmin)throw Error('Administrator permission required');await saveSystem(next);openGuideForEdit(next);}}/>}
+        {showAdminAuthModal&&createPortal(<PermissionNotice onClose={()=>setShowAdminAuthModal(false)}/>,document.body)}
 
         {/* Global Task Popover */}
         <AnimatePresence>

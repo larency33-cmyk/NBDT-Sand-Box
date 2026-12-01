@@ -333,7 +333,7 @@ function QuickAssignmentRow({task,number,isAdmin,project,sourceWeek,onQuickTaskS
       <button role="menuitem" type="button" disabled={saving||sourceWeek===0} onClick={()=>{setMenuOpen(false);if(!isAdmin){onRequireEdit();return;}void commit(()=>onQuickTaskMove(task.id,sourceWeek,'previous'));}}><ChevronLeft size={15}/> Move to previous week</button>
       <button role="menuitem" type="button" disabled={saving||sourceWeek>=519} onClick={()=>{setMenuOpen(false);if(!isAdmin){onRequireEdit();return;}void commit(()=>onQuickTaskMove(task.id,sourceWeek,'next'));}}><ChevronRight size={15}/> Move to next week</button>
       <button role="menuitem" type="button" className="nb-task-delete-action" disabled={saving} onClick={()=>{setMenuOpen(false);if(!isAdmin){onRequireEdit();return;}if(window.confirm(`Delete “${task.label}” permanently?\n\nThis removes this task and its history from all scheduled weeks. This cannot be undone.`))void commit(()=>onQuickTaskDelete(task.id));}}><Trash2 size={15}/> Delete</button>
-     {!isAdmin&&<p className="nb-task-action-view-note">Sign in as Admin to make changes.</p>}
+     {!isAdmin&&<p className="nb-task-action-view-note">Admin permission is required to make changes.</p>}
      </div>,document.body)}
     </div>}
    </div>
@@ -926,7 +926,7 @@ export function Tracker({project,isAdmin,canConfigureProject,onAuth,onQuickTaskE
        <div className="nb-quick-add-buttons"><button type="submit" className="nb-button nb-primary" disabled={quickAdding||!canAddAssignments}>{quickAdding?'Saving…':newAssignmentList.length>1?`Add ${newAssignmentList.length} tasks`:'Add task'}</button><B disabled={quickAdding} onClick={()=>{setAddingAssignment(false);setNewAssignment('');setQuickError('');}}>Cancel</B></div>
       </form>}
      {quickError&&<p className="nb-quick-error" role="alert">{quickError}</p>}
-    </div>:<div className="nb-drawer-view-footer"><span>Sign in as Admin to update tasks.</span><button type="button" className="nb-button nb-drawer-edit-button" onClick={()=>{closeQuickPanel();onAuth();}}><ShieldCheck size={17} aria-hidden="true"/> Sign in</button></div>}
+    </div>:<div className="nb-drawer-view-footer"><span>Admin permission is required to update tasks.</span><button type="button" className="nb-button nb-drawer-edit-button" onClick={()=>{closeQuickPanel();onAuth();}}><ShieldCheck size={17} aria-hidden="true"/> Sign in</button></div>}
     </aside>
    </>,document.body)}
 

@@ -30,14 +30,10 @@ const {mockCorporateSession}=require('./sso-session-fixture.cjs');
   await page.locator('[aria-label="Corporate account"]').waitFor();
   console.log('PASS successful server session returns to original deep link as corporate viewer');
 
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('heading',{name:'Sign in to NBDT',exact:true}).waitFor();
-  assert.equal(await page.locator('input[autocomplete="username"]').count(),1);
-  assert.equal(await page.locator('input[autocomplete="current-password"]').count(),1);
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  assert.equal(await page.getByLabel('Corporate account').getByRole('button').count(),0);
   await page.reload();
   await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();
-  console.log('PASS existing admin login and authenticated refresh remain available');
+  console.log('PASS corporate profile and authenticated refresh remain available');
 
   mock.setSignedIn(false);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -65,7 +61,7 @@ const {mockCorporateSession}=require('./sso-session-fixture.cjs');
   await page.goto(origin+'/projects/legend-ots/assignment');
   await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();
   const databases=await page.evaluate(async()=>(await indexedDB.databases()).map(item=>item.name));
-  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await page.evaluate(async()=>{await fetch('/api/auth/logout',{method:'POST',headers:{'X-NBDT-CSRF':'1'}});location.replace('/signin');});
   await page.getByRole('button',{name:'Sign in with corporate SSO',exact:true}).waitFor();
   assert.ok(page.url().endsWith('/signin'));
   assert.ok(mock.requests.includes('/api/auth/logout'));
