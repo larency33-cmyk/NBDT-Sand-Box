@@ -54,3 +54,11 @@ export async function reloadRecord(key){
  if(r){memory.set(key,r.value);versions.set(key,r.version);return r.value;}return null;
 }
 export async function importLegacyStorage(){throw Error('Local migration is disabled. Use the reviewed corporate migration process.');}
+
+export function downloadLocalProjectBackup(){
+ if(!preview())throw Error('Local backup is only available before shared storage activation.');
+ const records=legacy.readLegacyProjectRecords();
+ const blob=new Blob([JSON.stringify({format:'nbdt-local-project-records-v1',exportedAt:new Date().toISOString(),records},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='NBDT-local-project-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

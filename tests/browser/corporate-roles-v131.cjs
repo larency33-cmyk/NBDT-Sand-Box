@@ -26,6 +26,7 @@ const {chromium}=require('playwright');
   assert.ok((await profile.innerText()).includes('Test Employee'));
   assert.ok((await profile.innerText()).includes('employee@example.test'));
   assert.equal(await profile.getByRole('button').count(),0);
+  assert.ok((await profile.innerText()).includes({viewer:'Guest',admin:'Admin',super_admin:'Super Admin'}[role]));
   const management=page.getByRole('button',{name:'User Management',exact:true});
   if(role==='super_admin'){
    await management.click();await page.getByRole('heading',{name:'User Management',exact:true}).waitFor();

@@ -64,3 +64,17 @@
 .nb131-success,.nb131-error,.nb131-empty{padding:10px 12px;font-size:12px;color:#577191;}
 .nb131-success{display:flex;gap:6px;align-items:center;color:#087847;}.nb131-error{color:#ab2727;}
 @media(max-width:720px){.nb131-role-guide{grid-template-columns:1fr;}.nb131-user-filters input{width:140px;}}
+
+/* v132 — show the actual effective corporate role, never infer admin from email. */
+.nb132-account-role{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:650;color:#c5d8f1;margin-top:3px;white-space:nowrap;}
+.nb132-account-role i{display:block;width:6px;height:6px;border-radius:50%;background:#9eb4d4;flex:none;}
+.nb132-account-admin,.nb132-account-super_admin{color:#d5f7ea;}
+.nb132-account-admin i,.nb132-account-super_admin i{background:#59d6a5;}
+.nb131-profile .nb132-preview-note{white-space:normal;color:#f5d399!important;line-height:1.25;margin-top:3px;}
+
+.nb132-storage-notice{display:flex;align-items:center;gap:10px;background:#fffbeb;color:#754d17;border:1px solid #f1dfb8;border-radius:10px;margin:10px 18px 0;padding:9px 13px;font-size:11px;flex-shrink:0;}
+.nb132-storage-notice>svg{flex-shrink:0;}
+.nb132-storage-notice>div{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+.nb132-storage-notice strong{font-size:12px;}
+.nb132-storage-notice button{display:flex;align-items:center;gap:5px;border:1px solid #e6d3ac;background:#fff;border-radius:8px;padding:7px 9px;font-size:11px;font-weight:650;color:#754d17;white-space:nowrap;}
+@media(max-width:600px){.nb132-storage-notice{flex-wrap:wrap;margin:8px;}.nb132-storage-notice button{margin-left:26px;}}

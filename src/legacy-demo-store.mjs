@@ -7,3 +7,6 @@ export function commitRecord(key,value){const operation=()=>new Promise((resolve
 export async function importLegacyStorage(){const keys=Object.keys(localStorage).filter(k=>k.startsWith('nbdt_redesign_local_'));for(const key of keys){const target=key.replace('nbdt_redesign_local_','');if(!memory.has(target))await commitRecord(target,localStorage.getItem(key));}return keys.length;}
 export async function auditLog(){return new Promise((resolve,reject)=>{const r=db.transaction('audit').objectStore('audit').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 export async function reloadRecord(key){const r=await new Promise((resolve,reject)=>{const req=db.transaction('records').objectStore('records').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});if(r){memory.set(key,r.value);versions.set(key,r.version);}return r?.value||null;}
+
+// Export only project data keys. Never include old POC accounts or passwords.
+export function readLegacyProjectRecords(){return [...memory].filter(([key])=>key==='nbdt_projects_list'||key==='nbdt_user_projects'||key==='nbdt_assignment_roster_v052'||/^nbdt_project_[a-z0-9][a-z0-9_-]{0,100}$/i.test(key)).map(([key,value])=>({key,value}));}

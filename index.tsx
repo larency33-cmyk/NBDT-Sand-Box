@@ -73,6 +73,7 @@ import './nbdt-registry-v107.css';
 import './nbdt-registry-v108.css';
 import './nbdt-tracker-v090.css';
 import {useCorporateAccess,AccessChip,PermissionNotice,AdminConsole} from './src/access-control-v047';
+import {StorageSetupNotice} from './src/storage-setup-v132';
 import {IssueTrackerBoard} from './src/issue-tracker-v034';
 import {DEVICE_TYPES,registryCardFields,registryVisualType,guideTechnicalValues,registryVisibleDescription} from './src/registry-metadata.mjs';
 import {DeviceTypeIcon} from './src/device-type-icon';
@@ -2975,6 +2976,7 @@ const App = () => {
       <button className="nb-mobile-menu" type="button" aria-label="Toggle navigation" aria-expanded={mobileNav} onClick={()=>setMobileNav(!mobileNav)}>☰ Menu</button>
       <main className={"flex-1 flex flex-col overflow-hidden relative "+(draftSystem||draftTask?"nb-editing-profile":"")}>
         <StoreStatus/>
+        <StorageSetupNotice/>
         {routeError&&<section className="nb-route-error" role="alert"><h1>Link unavailable</h1><p>{routeError}</p><button className="nb-button nb-primary" onClick={()=>{setRouteError('');setActiveTab('overview');}}>Open current project overview</button></section>}
         {activeTab==='administration' && (isSuperAdmin&&access.user?<AdminConsole user={access.user}/>:<section className="nb47-not-authorized"><Lock size={23}/><h2>Super Admin only</h2><p>Only the designated corporate Super Admin can manage accounts.</p><button onClick={()=>setActiveTab('overview')}>Back to overview</button></section>)}
         {activeTab==='assignment' && <AssignmentPage roster={assignmentRoster} isAdmin={isAdmin} onAuth={openLogin} onChange={changeAssignment}/>}

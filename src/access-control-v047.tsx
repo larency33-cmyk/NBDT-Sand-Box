@@ -12,8 +12,8 @@ export function useCorporateAccess(){
 }
 export function AccessChip({user,expanded}: {user:AccessUser|null;expanded:boolean}){
  const identity=user||getCorporateUser(),email=identity?.email||identity?.username||'',name=identity?.name||'Corporate account';
- return <section className={'nb48-account nb131-profile '+(!expanded?'nb48-account-collapsed':'')} aria-label="Corporate account" title={name+' — '+email}>
-  <div className="nb48-account-identity"><span className="nb131-avatar" aria-hidden="true"><UserRound size={20}/></span>{expanded&&<span className="nb48-account-details"><strong title={name}>{name}</strong><small title={email}>{email}</small></span>}</div>
+ return <section className={'nb48-account nb131-profile '+(!expanded?'nb48-account-collapsed':'')} aria-label="Corporate account" title={name+' — '+email+' — '+(labels[identity?.role||'viewer']||'Guest')+(identity?.storageMode==='preview'?' — storage setup required':'')}>
+  <div className="nb48-account-identity"><span className="nb131-avatar" aria-hidden="true"><UserRound size={20}/></span>{expanded&&<span className="nb48-account-details"><strong title={name}>{name}</strong><small title={email}>{email}</small><span className={'nb132-account-role nb132-account-'+(identity?.role||'viewer')}><i aria-hidden="true"/>{labels[identity?.role||'viewer']||'Guest'}</span>{identity?.storageMode==='preview'&&<small className="nb132-preview-note" title="Shared storage is not configured. Existing browser records are read-only.">Storage setup required</small>}</span>}</div>
  </section>;
 }
 export function PermissionNotice({onClose}:any){
