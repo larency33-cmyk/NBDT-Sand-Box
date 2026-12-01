@@ -9,7 +9,7 @@ import {seedReferenceReport} from './src/reference-report.mjs';
 import {renameMember,addMember,removeMember} from './src/members.mjs';
 import {syncTrackerTeam,reorderTrackerMember,setTrackerNotOnSite,reassignUnlinkedTrackerTask} from './src/tracker-team.mjs';
 import {ProfileGuide as SystemGuide,DataTools,StoreStatus} from './src/enhancements';
-import {initDemoStore,demoStorage,commitRecord} from './src/demo-store.mjs';
+import {initDemoStore,demoStorage,commitRecord,commitRecords} from './src/demo-store.mjs';
 import {Tracker as WeeklyTracker,Report,Overview,SystemCreate} from './src/workspace';
 import {AssignmentPage} from './src/assignment-page-v052';
 import {ASSIGNMENT_STORAGE_KEY,initialAssignmentRoster,projectWithAssignmentOwners,resolveAssignmentOwner,systemMatchesAssignmentOwner,setSystemAssignmentOwner} from './src/assignment-roster.mjs';
@@ -72,7 +72,7 @@ import './nbdt-registry-v096.css';
 import './nbdt-registry-v107.css';
 import './nbdt-registry-v108.css';
 import './nbdt-tracker-v090.css';
-import {usePocAccess,AccessChip,LoginModal,AdminConsole} from './src/access-control-v047';
+import {useCorporateAccess,AccessChip,PermissionNotice,AdminConsole} from './src/access-control-v047';
 import {IssueTrackerBoard} from './src/issue-tracker-v034';
 import {DEVICE_TYPES,registryCardFields,registryVisualType,guideTechnicalValues,registryVisibleDescription} from './src/registry-metadata.mjs';
 import {DeviceTypeIcon} from './src/device-type-icon';
@@ -1936,13 +1936,10 @@ const App = () => {
 
   const [lastUserProjectsSync, setLastUserProjectsSync] = useState(0);
 
-  const handleUserProjectsChange = (memberId: string, updatedProjects: UserProject[]) => {
-    const timestamp = Date.now();
-    setUserProjects(prev => ({
-      ...prev,
-      [memberId]: updatedProjects
-    }));
-    setLastUserProjectsSync(timestamp);
+  const handleUserProjectsChange = async (memberId: string, updatedProjects: UserProject[]) => {
+    if(!isAdmin)return;
+    const next={...userProjects,[memberId]:updatedProjects};
+    try{await commitRecord('nbdt_user_projects',JSON.stringify(next));setUserProjects(next);setLastUserProjectsSync(Date.now());}catch(error:any){alert(error.message);}
   };
 
   useEffect(() => {
@@ -1989,10 +1986,10 @@ const App = () => {
   const [hoveredTaskInfo, setHoveredTaskInfo] = useState<{ task: RoadmapTask, memberName: string, config: any, isMilestone: boolean, rect: DOMRect } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
-  const access=usePocAccess();
-  const isAdmin=['admin','super_admin'].includes(access.user?.role||'');
-  const canEdit=['editor','admin','super_admin'].includes(access.user?.role||'');
-  const isSuperAdmin=access.user?.role==='super_admin';
+  const access=useCorporateAccess();
+  const isAdmin=access.user?.enabled===true&&access.user?.storageMode!=='preview'&&['admin','super_admin'].includes(access.user?.role||'');
+  const canEdit=isAdmin;
+  const isSuperAdmin=isAdmin&&access.user?.role==='super_admin';
   const showAdminAuthModal=access.showLogin;
   const setShowAdminAuthModal=access.setShowLogin;
   const setAdminPassInput=(_ignored:string)=>{};
@@ -2275,7 +2272,7 @@ const App = () => {
       const route=readAppRoute(window.location.href);
       if(route.projectId && route.projectId!==project.id){
         if(projects.some(p=>p.id===route.projectId)){setRouteError('');void switchProject(route.projectId,true);}
-        else setRouteError('Project not found in this browser. You may need to import its project backup.');
+        else setRouteError('Project not found in the active project list.');
         return;
       }
       setRouteError('');
@@ -2309,114 +2306,49 @@ const App = () => {
     window.history.replaceState({nbdt:true},'',guidePath(projectRef.current.id,systemId,selection));
   };
 
-  const createNewProject = (name: string) => {
-    if (!isSuperAdmin) return;
-    const id = name.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now().toString().slice(-4);
-    const newMeta = { id, name };
-    
-    const newProj: ProjectData = {
-      id,
-      name,
-      tasks: [],
-      members: [],
-      systems: [],
-      issues: [],
-      startDate: '2026-01-05',
-      updatedAt: Date.now()
-    };
-    
-    const updatedProjectsList = [...projects, newMeta];
-    setProjects(updatedProjectsList);
-    setProject(newProj);
-    setActiveTabRaw('overview');setActiveCheckSheetSys(null);
-    window.history.pushState({nbdt:true},'',sectionPath(id,'overview'));
-    updatedAtRef.current = newProj.updatedAt;
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    if (!LOCAL_UI_MODE && db) set(ref(db, `nbdt/projects_data/${id}`), newProj);
-    
+  // Project metadata and its record are saved atomically before UI state changes.
+  const saveProjectPair=async(meta:ProjectMeta[],record?:ProjectData)=>{
+    const entries=[{key:'nbdt_projects_list',value:JSON.stringify(meta)}];
+    if(record)entries.push({key:'nbdt_project_'+record.id,value:JSON.stringify(record)});
+    await commitRecords(entries);
+    setProjects(meta);
+  };
+  const openNewProject=(next:ProjectData)=>{
+    projectRef.current=next;setProject(next);setActiveTabRaw('overview');setActiveCheckSheetSys(null);
+    window.history.pushState({nbdt:true},'',sectionPath(next.id,'overview'));updatedAtRef.current=next.updatedAt;
     setIsProjectMenuOpen(false);
   };
-
-  const copyProject = (id: string) => {
-    if (!isSuperAdmin) return;
-    const sourceMeta = projects.find(p => p.id === id);
-    if (!sourceMeta) return;
-
-    const newId = `${id}-copy-${Date.now().toString().slice(-4)}`;
-    const newName = `${sourceMeta.name} (Copy)`;
-    
-    // Get source data
-    let sourceData: ProjectData;
-    if (id === project.id) {
-      sourceData = { ...project };
-    } else {
-      const saved = uiStorage.getItem(`nbdt_project_${id}`);
-      if (saved) {
-        sourceData = JSON.parse(saved);
-      } else {
-        return;
-      }
-    }
-
-    const newData: ProjectData = {
-      ...sourceData,
-      id: newId,
-      name: newName,
-      updatedAt: Date.now()
-    };
-
-    const updatedProjectsList = [...projects, { id: newId, name: newName }];
-    setProjects(updatedProjectsList);
-    setProject(newData);
-    setActiveTabRaw('overview');setActiveCheckSheetSys(null);
-    window.history.pushState({nbdt:true},'',sectionPath(newId,'overview'));
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    if (!LOCAL_UI_MODE && db) set(ref(db, `nbdt/projects_data/${newId}`), newData);
-    
-    setIsProjectMenuOpen(false);
+  const createNewProject=async(name:string)=>{
+    if(!isAdmin)return;
+    const id='project-'+crypto.randomUUID();
+    const next:ProjectData={id,name,tasks:[],members:[],systems:[],issues:[],startDate:'2026-01-05',updatedAt:Date.now()};
+    try{await saveProjectPair([...projects,{id,name}],next);openNewProject(next);}catch(error:any){alert(error.message);}
   };
-
-  const renameProject = (id: string, newName: string) => {
-    if (!isSuperAdmin) return;
-    const updatedProjectsList = projects.map(p => p.id === id ? { ...p, name: newName } : p);
-    setProjects(updatedProjectsList);
-    
-    if (id === project.id) {
-      handleAction(prev => ({ ...prev, name: newName }));
-    } else if (!LOCAL_UI_MODE && db) {
-      // If not current project, we still need to update its data in Firebase if it exists
-      get(ref(db, `nbdt/projects_data/${id}`)).then(snapshot => {
-        if (snapshot.exists()) {
-          const data = snapshot.val();
-          set(ref(db, `nbdt/projects_data/${id}`), { ...data, name: newName, updatedAt: Date.now() });
-        }
-      });
-    }
-    
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), updatedProjectsList);
-    setEditingProjectId(null);
+  const copyProject=async(id:string)=>{
+    if(!isAdmin)return;
+    const source=projects.find(p=>p.id===id);if(!source)return;
+    const saved=uiStorage.getItem('nbdt_project_'+id);
+    const data=id===projectRef.current.id?projectRef.current:saved?JSON.parse(saved):null;
+    if(!data){alert('Save the source project before copying.');return;}
+    const next={...data,id:'project-'+crypto.randomUUID(),name:source.name+' (Copy)',updatedAt:Date.now()};
+    try{await saveProjectPair([...projects,{id:next.id,name:next.name}],next);openNewProject(next);}catch(error:any){alert(error.message);}
   };
-
-  const deleteProject = (id: string) => {
-    if (!isSuperAdmin) return;
-    if (projects.length <= 1) return;
-
-    const remainingProjects = projects.filter(p => p.id !== id);
-    setProjects(remainingProjects);
-    
-    // Update Firebase
-    if (!LOCAL_UI_MODE && db) set(ref(db, 'nbdt/projects_list'), remainingProjects);
-    if (!LOCAL_UI_MODE && db) remove(ref(db, `nbdt/projects_data/${id}`));
-    
-    if (id === project.id) {
-      const nextProj = remainingProjects[0];
-      if (nextProj) switchProject(nextProj.id);
-    }
-    setDeletingProjectId(null);
+  const renameProject=async(id:string,name:string)=>{
+    if(!isAdmin)return;
+    const saved=uiStorage.getItem('nbdt_project_'+id);
+    const data=id===projectRef.current.id?projectRef.current:saved?JSON.parse(saved):null;
+    if(!data){alert('Save the project before renaming.');return;}
+    const next={...data,name,updatedAt:Date.now()};
+    try{await saveProjectPair(projects.map(p=>p.id===id?{...p,name}:p),next);
+      if(id===projectRef.current.id){projectRef.current=next;setProject(next);}setEditingProjectId(null);
+    }catch(error:any){alert(error.message);}
+  };
+  const deleteProject=async(id:string)=>{
+    if(!isAdmin||projects.length<=1)return;
+    const remaining=projects.filter(p=>p.id!==id);
+    // Remove from active project list. Retain the archived record for recovery/audit.
+    try{await saveProjectPair(remaining);if(id===projectRef.current.id)await switchProject(remaining[0].id);setDeletingProjectId(null);}
+    catch(error:any){alert(error.message);}
   };
 
   const projectRef=useRef(project);useEffect(()=>{projectRef.current=project;},[project]);
@@ -2906,7 +2838,7 @@ const App = () => {
                           <div className={`w-2 h-2 rounded-full ${p.id === project.id ? 'bg-indigo-400' : 'bg-slate-700'}`} />
                           <span className="text-xs font-bold truncate flex-1 text-left">{p.name}</span>
                           
-                          {isSuperAdmin && (
+                          {isAdmin && (
                             <div className="hidden group-hover:flex items-center gap-1">
                               {deletingProjectId === p.id ? (
                                 <div className="flex items-center gap-1 animate-in fade-in zoom-in-95">
@@ -2939,7 +2871,7 @@ const App = () => {
                     </div>
                   ))}
                 </div>
-                {isSuperAdmin && (
+                {isAdmin && (
                   <div className="p-2 border-t border-slate-800 bg-slate-900/50">
                     {isCreatingProject ? (
                       <div className="p-2 flex flex-col gap-2">
@@ -3028,9 +2960,6 @@ const App = () => {
             <AccessChip
               user={access.user}
               expanded={isSidebarExpanded}
-              onLogin={openLogin}
-              onLogout={()=>{access.logout();if(activeTab==='administration')setActiveTab('overview');}}
-              onManage={()=>setActiveTab('administration')}
             />
 
             <button 
@@ -3047,7 +2976,7 @@ const App = () => {
       <main className={"flex-1 flex flex-col overflow-hidden relative "+(draftSystem||draftTask?"nb-editing-profile":"")}>
         <StoreStatus/>
         {routeError&&<section className="nb-route-error" role="alert"><h1>Link unavailable</h1><p>{routeError}</p><button className="nb-button nb-primary" onClick={()=>{setRouteError('');setActiveTab('overview');}}>Open current project overview</button></section>}
-        {activeTab==='administration' && (isSuperAdmin&&access.user?<AdminConsole user={access.user} onSessionChange={access.refresh}/>:<section className="nb47-not-authorized"><Lock size={23}/><h2>Super Admin only</h2><p>Sign in as Super Admin to manage accounts.</p><button onClick={openLogin}>Sign in</button></section>)}
+        {activeTab==='administration' && (isSuperAdmin&&access.user?<AdminConsole user={access.user} onSessionChange={access.refresh}/>:<section className="nb47-not-authorized"><Lock size={23}/><h2>Super Admin only</h2><p>Only the designated corporate Super Admin can manage accounts.</p><button onClick={()=>setActiveTab('overview')}>Back to overview</button></section>)}
         {activeTab==='assignment' && <AssignmentPage roster={assignmentRoster} isAdmin={isAdmin} onAuth={openLogin} onChange={changeAssignment}/>}
         {activeTab==='overview' && <Overview project={displayProject} onNavigate={setActiveTab} onOpenSystem={(systemId:string)=>{const sys=displayProject.systems.find((item:any)=>item.id===systemId);if(sys)openGuide(sys);else setActiveTab('systems');}}/> }
         {activeTab === 'roadmap' && isWeeklyFocus && <WeeklyTracker project={trackerProject} isAdmin={canEdit}
@@ -3062,7 +2991,7 @@ const App = () => {
         onWeekPresenceToggle={async(personId:string,weekNumber:number,notOnSite:boolean)=>{
           if(!canEdit)throw Error('Admin sign-in required to change on-site presence.');
           await handleAction(prev=>setTrackerNotOnSite(syncTrackerTeam(prev,assignmentRosterRef.current),personId,weekNumber,notOnSite));
-        }} canConfigureProject={isSuperAdmin} onAuth={openLogin} onQuickTaskEdit={async(taskId:string,changes:any)=>{
+        }} canConfigureProject={isAdmin} onAuth={openLogin} onQuickTaskEdit={async(taskId:string,changes:any)=>{
           if(!canEdit)throw Error('Sign in as Admin to edit a task.');
           await handleAction(prev=>quickEditTask(syncTrackerTeam(prev,assignmentRosterRef.current),taskId,changes));
         }} onQuickTaskTransfer={async(taskId:string,memberId:string,startWeek:number)=>{
@@ -3101,7 +3030,7 @@ const App = () => {
           if(!canEdit)throw Error('Administrator sign-in required');await handleAction(prev=>addMember(prev,crypto.randomUUID(),name));
         }} onMemberDelete={async(id:string)=>{
           if(!canEdit)throw Error('Administrator sign-in required');await handleAction(prev=>removeMember(prev,id));
-        }} onProjectStartChange={async(value:string)=>{if(!isSuperAdmin)throw Error('Super Admin required to change project start date');if(!validDate(value))throw Error('Enter a valid project start date');if(value===projectRef.current.startDate)return;const offset=Math.round((Date.parse(value+'T12:00:00Z')-Date.parse(projectRef.current.startDate+'T12:00:00Z'))/DAY_MS);await handleAction(p=>({...p,startDate:value,tasks:p.tasks.map(t=>t.isMilestone&&t.date?{...t,date:shiftISODate(t.date,offset)}:t)}));setCurrentStartWeek(Math.max(1,Math.min(520,(currentWeekIndex(value,project.timezone||'Europe/Paris')||0)+1)));const url=new URL(location.href);url.searchParams.delete('week');url.searchParams.delete('selectedWeek');window.history.replaceState({nbdt:true},'',url.pathname+url.search);}} week={focusedWeekIndex} setWeek={(w:number)=>{const start=clampWeekViewport(w);setCurrentStartWeek(start+1);const url=new URL(location.href);url.searchParams.set('week',String(start+1));window.history.replaceState({nbdt:true},'',url.pathname+url.search);}}/> }
+        }} onProjectStartChange={async(value:string)=>{if(!isAdmin)throw Error('Administrator permission required to change project start date');if(!validDate(value))throw Error('Enter a valid project start date');if(value===projectRef.current.startDate)return;const offset=Math.round((Date.parse(value+'T12:00:00Z')-Date.parse(projectRef.current.startDate+'T12:00:00Z'))/DAY_MS);await handleAction(p=>({...p,startDate:value,tasks:p.tasks.map(t=>t.isMilestone&&t.date?{...t,date:shiftISODate(t.date,offset)}:t)}));setCurrentStartWeek(Math.max(1,Math.min(520,(currentWeekIndex(value,project.timezone||'Europe/Paris')||0)+1)));const url=new URL(location.href);url.searchParams.delete('week');url.searchParams.delete('selectedWeek');window.history.replaceState({nbdt:true},'',url.pathname+url.search);}} week={focusedWeekIndex} setWeek={(w:number)=>{const start=clampWeekViewport(w);setCurrentStartWeek(start+1);const url=new URL(location.href);url.searchParams.set('week',String(start+1));window.history.replaceState({nbdt:true},'',url.pathname+url.search);}}/> }
         {activeTab === 'systems' && !activeCheckSheetSys && !draftSystem && (
           <section className="nb-registry-page" aria-label="System Registry">
             <header className="nb-registry-heading nb45-primary-header">
@@ -3534,7 +3463,7 @@ const App = () => {
         {/* --- Dialogs & Modals --- */}
 
         {draftSystem && <SystemCreate key={draftSystem.id} sys={draftSystem} project={project} isAdmin={isAdmin} onClose={()=>setDraftSystem(null)} onSave={async(next:SystemInfo)=>{if(!isAdmin)throw Error('Administrator sign-in required');await saveSystem(next);openGuideForEdit(next);}}/>}
-        {showAdminAuthModal&&createPortal(<LoginModal onClose={()=>setShowAdminAuthModal(false)} onLogin={access.login}/>,document.body)}
+        {showAdminAuthModal&&createPortal(<PermissionNotice onClose={()=>setShowAdminAuthModal(false)}/>,document.body)}
 
         {/* Global Task Popover */}
         <AnimatePresence>

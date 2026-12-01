@@ -45,21 +45,23 @@ function WelcomeGate(){
         if(!active)return;
         if(!session){lock(workspaceMounted.current?'Your session has ended. Please sign in again.':'');return;}
         const previous=getCorporateUser();
-        if(previous&&previous.id!==session.user.id){
+        if(previous&&previous.id!==session.user.id.toLowerCase()){
           lock('The signed-in account has changed. Please sign in again.');
           return;
         }
         rememberCorporateIdentity(session.user);
+        clearLegacyEntry();
         const {user,storageMode}=await workspaceApi('identity');
         if(!active)return;
         if(user.id!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
+        if(previous?.storageMode&&previous.storageMode!==(storageMode||'shared')){location.reload();return;}
         setCorporateUser({...session.user,...user,storageMode:storageMode||'shared'});
         window.dispatchEvent(new Event('nbdt-role'));
         clearTimeout(expiryTimer);
         expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());
         if(!/^\/signin\/?$/.test(location.pathname)&&!workspaceMounted.current){
           const module=await loadWorkspace();
-          if(!active||getCorporateUser()?.id!==session.user.id)return;
+          if(!active||getCorporateUser()?.id!==session.user.id.toLowerCase())return;
           workspaceMounted.current=true;
           setWorkspace(()=>module.Workspace);
         }

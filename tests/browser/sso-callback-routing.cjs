@@ -26,7 +26,7 @@ const {chromium}=require('playwright');
   // Test-only shared storage fixture for the staging branch.
   await context.route('**/api/auth/workspace?*',async route=>{
    const action=new URL(route.request().url()).searchParams.get('action');
-   const body=action==='identity'?{user:{id:'fixture',name:'Test Employee',username:'test@example.test',role:'viewer',enabled:true}}:action==='records'?{records:[]}:{error:'Unexpected write'};
+   const body=action==='identity'?{user:{id:'fixture',name:'Test Employee',username:'test@example.test',role:'viewer',enabled:true},storageMode:'shared'}:action==='records'?{records:[]}:{error:'Unexpected write'};
    await route.fulfill({status:['identity','records'].includes(action)?200:403,contentType:'application/json',body:JSON.stringify(body)});
   });
   const page=await context.newPage();
