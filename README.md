@@ -1,5 +1,7 @@
 # NBDT — Newbuild Deployment Tool
 
+**Current package: v0.6.128 (Microsoft Entra corporate SSO).** The welcome button starts an OIDC Authorization Code flow with PKCE. Vercel functions validate the Microsoft response and create an encrypted HttpOnly session cookie. The registered root Web redirect URI is retained. Direct links and refreshes require a valid server session; corporate identity does not grant local POC administrator rights. Configure the two server secrets and redeploy before testing on Vercel. See [SSO_SETUP.md](SSO_SETUP.md), [release notes](RELEASE_NOTES_v0_6_128_RU.md) and [validation](VALIDATION_v0_6_128.md).
+
 **Current package: v0.6.127 (exact KPI / System readiness edge alignment).** Fixed the mistaken ±24px bleed in Configuration Report. Both sections now fill their shared parent content width, with identical left and right edges at desktop, tablet, and mobile sizes. No changes to liquid animations, report metrics, filters, or system data. See `RELEASE_NOTES_v0_6_127_RU.md` and `VALIDATION_v0_6_127.md`.
 
 **Current package: v0.6.126 (full-width Configuration Report KPI alignment).** Aligns the four animated liquid KPI cards with the outer left/right edges of the System readiness panel. Preserves wave animations, KPI data, report filters, and the table. See `RELEASE_NOTES_v0_6_126_RU.md` and `VALIDATION_v0_6_126.md`.

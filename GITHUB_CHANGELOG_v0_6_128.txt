@@ -1,0 +1,11 @@
+NBDT Hub v0.6.128 - Microsoft Entra corporate SSO
+
+The welcome button now uses server-backed OIDC Authorization Code + PKCE.
+The existing Dev registration and root Web callback are retained.
+Added encrypted HttpOnly sessions, validated callback, session checks and logout.
+Corporate login is separate from the existing POC administrator role.
+
+Required Vercel runtime secrets: NBDT_ENTRA_CLIENT_SECRET, NBDT_SESSION_SECRET.
+Set them for the environment serving the sandbox domain, then redeploy.
+Setup: SSO_SETUP.md. Validation: VALIDATION_v0_6_128.md.
+Real secret values are not part of this source delivery.

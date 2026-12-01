@@ -1,11 +1,22 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/",
+      "has": [{"type": "query", "key": "code"}],
+      "destination": "/api/auth/callback"
+    },
+    {
+      "source": "/",
+      "has": [{"type": "query", "key": "error"}],
+      "destination": "/api/auth/callback"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ],
   "framework": "vite",
+  "functions": {"api/auth/*.js": {"maxDuration": 30}},
   "installCommand": "npm install --package-lock=false",
   "buildCommand": "npm run build",
   "outputDirectory": "dist"

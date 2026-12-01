@@ -1,0 +1,151 @@
+{
+  "version": "0.6.128",
+  "base_commit": "2fe439e4a70325daf77213ed3ad97246e8d82861",
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "2f62b2e8c1a312001017aae8fe446fb037fef262b4358b169bf10084eaeed3fb",
+      "bytes": 592
+    },
+    {
+      "path": ".github/workflows/verify-production-build.yml",
+      "sha256": "0bf61f9f9d594a6205880e37d861c75be270bd04576ff7c17859773aceee4a2d",
+      "bytes": 895
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "1fcd377423fd11843a3a58c762959a8e442e6fa563f33f20913dacdfc565d972",
+      "bytes": 109
+    },
+    {
+      "path": "GITHUB_CHANGELOG_v0_6_128.txt",
+      "sha256": "3678a33f267fd7151c5996c3a32924bfa6f67524bcab8902937dc736b722bee1",
+      "bytes": 610
+    },
+    {
+      "path": "README.md",
+      "sha256": "55077b5574f1e920ce8cb58f53004454328d89e238800b97fa18352efec95028",
+      "bytes": 42219
+    },
+    {
+      "path": "RELEASE_NOTES_v0_6_128_RU.md",
+      "sha256": "5441e00cfbd6fd1a9091acb7476e48a63ce644f317793b555dfa10c1068493f4",
+      "bytes": 2377
+    },
+    {
+      "path": "SSO_SETUP.md",
+      "sha256": "59b35a75dfea2c2bb02467450e7a6d256eb8afa8ae4ad482ebce925af3a3b2f5",
+      "bytes": 6850
+    },
+    {
+      "path": "VALIDATION_v0_6_128.md",
+      "sha256": "175f6046b61b308b21ddcd4ad36a163385150f1cf25ee3e9356fad85543c561b",
+      "bytes": 3072
+    },
+    {
+      "path": "api/auth/callback.js",
+      "sha256": "e296ab97e1078640b7d9e8ace473656da98c7ef4a9ba2d3cd1f5be92be7951cc",
+      "bytes": 95
+    },
+    {
+      "path": "api/auth/login.js",
+      "sha256": "0a07eba3853fc0065041bf341c5a255293f64cc7a1825b4acf780902f5d2f542",
+      "bytes": 92
+    },
+    {
+      "path": "api/auth/logout.js",
+      "sha256": "6b426b37a26e61de349e63d5a72a065259c24c6311e1d38fa64e9d4351f3cfb4",
+      "bytes": 93
+    },
+    {
+      "path": "api/auth/session.js",
+      "sha256": "786b1808321b7d5a9fc435f21156745ba1645eee499de9553f7a326cf11b03bd",
+      "bytes": 94
+    },
+    {
+      "path": "package.json",
+      "sha256": "e7c6fd6d2aefe9962fb9ce30d92396a2c9ab93735dbcc28d5795f6b24def766f",
+      "bytes": 1494
+    },
+    {
+      "path": "scripts/smoke-production.cjs",
+      "sha256": "725b5c3ada6a30294e9ce57399dfe001ce8ee5c6d3b5e251a73043bf8bef8747",
+      "bytes": 5140
+    },
+    {
+      "path": "server/entra-sso.mjs",
+      "sha256": "28cbbf14e63bff91e1291346ddcc79443532022c3ba4222e202386de0f8fbf14",
+      "bytes": 8571
+    },
+    {
+      "path": "server/sso-config.mjs",
+      "sha256": "7db1acc75a57b92a9e5a0a95ea6231be0d6f406bc1c2e9aa575106afeefb9b45",
+      "bytes": 2716
+    },
+    {
+      "path": "server/sso-cookies.mjs",
+      "sha256": "463c77079c022212ba2ac75c7a7c5185f08f365d17d083030bad3a048cdf3d3f",
+      "bytes": 2954
+    },
+    {
+      "path": "server/vite-sso-plugin.mjs",
+      "sha256": "bc474dd823ac7e04ba280d36ede5a70e93dcaa46fd3a74f90ab777a930ee957e",
+      "bytes": 910
+    },
+    {
+      "path": "src/access-control-v047.tsx",
+      "sha256": "9d65900b6ab3d42bb6582504fe5dde9f37ee88d5e9916a6d686c1cda7f97045c",
+      "bytes": 15047
+    },
+    {
+      "path": "src/corporate-session.mjs",
+      "sha256": "251d8f736c623430ecd60c98c935319116fbd7fe96daf2e7c5b4dd767a3e5326",
+      "bytes": 3246
+    },
+    {
+      "path": "src/signin-v099.tsx",
+      "sha256": "dcc315ae4399924d0b1ea974b351ae5aeaced6dfc5c81397496aa6769d48f19a",
+      "bytes": 7880
+    },
+    {
+      "path": "src/start-v099.tsx",
+      "sha256": "6aef414498e201850de81f601797eed59be19b183e1bf09fccca609d57a586e6",
+      "bytes": 4063
+    },
+    {
+      "path": "tests/browser/signin-v099.cjs",
+      "sha256": "5d3657f397e8cfba08b10ee60134f7bc643671f749a583408551de441664dd3c",
+      "bytes": 8763
+    },
+    {
+      "path": "tests/browser/sso-session-fixture.cjs",
+      "sha256": "2deb00004b02766e3a665a8b84d2a35d7365c5c0a613845b2d0f500d85c0d2d7",
+      "bytes": 1629
+    },
+    {
+      "path": "tests/browser/sso-v128.cjs",
+      "sha256": "bd48b5a15fbdfd58cfb336b80967ffcc05e6d0136c1b48de677f248bbccc499f",
+      "bytes": 5179
+    },
+    {
+      "path": "tests/sso-client.test.mjs",
+      "sha256": "556742ef76ca0a0e77687ad643d2707b804a86bfcb1862c0a945242c9b86b934",
+      "bytes": 4570
+    },
+    {
+      "path": "tests/sso-handlers.test.mjs",
+      "sha256": "2a7aa6eb95db538f20ed88d9f8a31ea455b8e490b81707cc3a0d6ed9b23331e9",
+      "bytes": 14747
+    },
+    {
+      "path": "vercel.json",
+      "sha256": "5bd7d96cfd2cd558b4882519a1035c79162f299118b26065f09bd7db6bdcf1cd",
+      "bytes": 553
+    },
+    {
+      "path": "vite.config.ts",
+      "sha256": "ded958ac15531158364ebdf63edbb9beb6c49bb1245d6e9dd0c39feb8acf7788",
+      "bytes": 364
+    }
+  ]
+}

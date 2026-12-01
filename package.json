@@ -1,7 +1,7 @@
 {
   "name": "nbdt",
   "private": true,
-  "version": "0.6.127",
+  "version": "0.6.128",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,10 +9,12 @@
     "lint": "tsc --noEmit",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
+    "test:sso": "node --test tests/sso-*.test.mjs",
     "check:syntax": "node scripts/check-syntax.cjs",
     "test:browser": "node tests/browser/run.cjs",
     "smoke:production": "node scripts/smoke-production.cjs",
-    "smoke:signin": "node tests/browser/signin-v099.cjs"
+    "smoke:signin": "node tests/browser/signin-v099.cjs",
+    "smoke:sso": "node tests/browser/sso-v128.cjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -23,6 +25,8 @@
     "firebase": "^12.9.0",
     "framer-motion": "^12.34.3",
     "lucide-react": "^0.564.0",
+    "openid-client": "6.9.1",
+    "jose": "6.2.19",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "tailwind-merge": "^3.5.0",

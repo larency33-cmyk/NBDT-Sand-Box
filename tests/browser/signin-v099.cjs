@@ -4,6 +4,7 @@ const {spawn}=require('node:child_process');
 const net=require('node:net');
 const path=require('node:path');
 const {chromium}=require('playwright');
+const {mockCorporateSession}=require('./sso-session-fixture.cjs');
 const root=path.resolve(__dirname,'../..');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){const server=net.createServer();await new Promise((ok,no)=>server.once('error',no).listen(0,'127.0.0.1',ok));const port=server.address().port;await new Promise(r=>server.close(r));return port;}
@@ -17,6 +18,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   assert.ok(ready,'preview server started');
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{}),args:process.env.PLAYWRIGHT_CHROMIUM_ARGS?JSON.parse(process.env.PLAYWRIGHT_CHROMIUM_ARGS):['--no-sandbox']});
   const context=await browser.newContext({viewport:{width:1671,height:941}}),page=await context.newPage();
+  await mockCorporateSession(context);
   const errors=[],requests=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));
   await page.goto(origin+'/projects/legend-ots/assignment',{waitUntil:'networkidle'});
@@ -65,7 +67,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   await page.getByRole('button',{name:'Sign in with corporate SSO'}).click();
   await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();
   assert.ok(page.url().endsWith('/projects/legend-ots/assignment'),'original deep link preserved');
-  assert.equal(await page.evaluate(()=>sessionStorage.getItem('nbdt_poc_session_v047')),null,'SSO placeholder does not grant admin');
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('nbdt_poc_session_v047')),null,'a corporate session does not grant admin');
   assert.equal(await page.locator('.nb99-scene').count(),0,'scene unmounted after entering');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByRole('heading',{name:'Sign in to NBDT',exact:true}).waitFor();
@@ -73,7 +75,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   assert.equal(await page.locator('input[autocomplete="current-password"]').count(),1,'existing administrator password field preserved');
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.reload();await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();
-  assert.equal(await page.locator('[data-testid="nbdt-welcome"]').count(),0,'same-tab refresh preserves entry');
+  assert.equal(await page.locator('[data-testid="nbdt-welcome"]').count(),0,'valid server session preserves entry on refresh');
   await page.evaluate(async()=>{
    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('nbdt-demo-v03',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
    await new Promise((resolve,reject)=>{const tx=db.transaction('records','readwrite');tx.objectStore('records').put({key:'nbdt_assignment_roster_v052',value:JSON.stringify({people:[{id:'real-person',name:'CURRENT PERSON',loginDisplayName:'Current teammate'}],items:[]}),version:1});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
@@ -85,7 +87,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(100);
   assert.ok((await page.evaluate(()=>document.querySelector('.nb99-scene').getAnimations({subtree:true}).map(a=>a.playState))).every(s=>s==='paused'),'reduced motion freezes scene');
   assert.deepEqual(errors,[],'no browser runtime errors');
-  console.log('PASS welcome: deferred workspace, credential-free entry, preserved deep links and administrator login');
+  console.log('PASS welcome: deferred workspace, mocked corporate session, preserved deep links and administrator login');
   console.log('PASS animation: shared pause, 8-second names, forward shipment, exact 0/40-second frame match and reduced motion');
   console.log('PASS layouts: mobile, laptop, ultrawide, 32:9; names read from saved Assignment');
  }finally{if(browser)await browser.close();server.kill('SIGTERM');}

@@ -1,33 +1,86 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SignInPage} from './signin-v099';
-import {hasEnteredWelcome,rememberWelcomeEntry,welcomeTarget} from './signin-model-v099.mjs';
+import {
+  SIGNOUT_EVENT_KEY, clearLegacyEntry, corporateErrorMessage, corporateLoginPath,
+  fetchCorporateSession, getCorporateUser, rememberCorporateIdentity, setCorporateUser,
+} from './corporate-session.mjs';
 
 let workspaceRequest:Promise<typeof import('../index')>|null=null;
-const loadWorkspace=()=>workspaceRequest??=(import('../index').then(async module=>{await module.initializeWorkspace();return module;}).catch(error=>{workspaceRequest=null;throw error;}));
+const loadWorkspace=()=>workspaceRequest??=(import('../index').then(async module=>{
+  await module.initializeWorkspace();return module;
+}).catch(error=>{workspaceRequest=null;throw error;}));
 
 function WelcomeGate(){
   const [Workspace,setWorkspace]=useState<React.ComponentType|null>(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const alive=useRef(true),opening=useRef(false);
-  const enter=useCallback(async()=>{
-    if(opening.current)return;opening.current=true;setBusy(true);setError('');
-    try{
-      const module=await loadWorkspace();
-      if(!alive.current)return;
-      const target=welcomeTarget(location.href);
-      if(target)history.replaceState(history.state,'',target);
-      rememberWelcomeEntry(window.sessionStorage);
-      setWorkspace(()=>module.Workspace);
-    }catch(e){if(alive.current){setError(e instanceof Error?e.message:'Could not open the workspace. Please try again.');setBusy(false);}}
-    finally{opening.current=false;}
-  },[]);
+  const [busy,setBusy]=useState(true),[error,setError]=useState('');
+  const workspaceMounted=useRef(false);
+
   useEffect(()=>{
-    alive.current=true;
-    if(!/^\/signin\/?$/.test(location.pathname)&&hasEnteredWelcome(window.sessionStorage))void enter();
-    return()=>{alive.current=false;};
-  },[enter]);
-  return Workspace?<Workspace/>:<SignInPage onEnter={()=>void enter()} busy={busy} error={error}/>;
+    let active=true,checking=false,expiryTimer:ReturnType<typeof setTimeout>;
+    const abort=new AbortController();
+    const url=new URL(location.href);
+    const errorCode=url.searchParams.get('auth_error');
+    if(errorCode){
+      setError(corporateErrorMessage(errorCode));
+      url.searchParams.delete('auth_error');
+      history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    }
+    // The former welcome flag is deliberately ignored. Only the server can
+    // authorize entry, including direct links and same-tab refreshes.
+    try{sessionStorage.removeItem('nbdt_welcome_entered_v099');}catch{}
+
+    const lock=(message='')=>{
+      clearTimeout(expiryTimer);
+      setCorporateUser(null);clearLegacyEntry();workspaceMounted.current=false;
+      if(active){setWorkspace(null);setBusy(false);if(message)setError(message);}
+    };
+    const check=async()=>{
+      if(!active||checking)return;
+      checking=true;
+      try{
+        const session=await fetchCorporateSession(fetch,abort.signal);
+        if(!active)return;
+        if(!session){lock(workspaceMounted.current?'Your session has ended. Please sign in again.':'');return;}
+        const previous=getCorporateUser();
+        if(previous&&previous.id!==session.user.id){
+          lock('The signed-in account has changed. Please sign in again.');
+          return;
+        }
+        rememberCorporateIdentity(session.user);
+        setCorporateUser(session.user);
+        clearTimeout(expiryTimer);
+        expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());
+        if(!/^\/signin\/?$/.test(location.pathname)&&!workspaceMounted.current){
+          const module=await loadWorkspace();
+          if(!active||getCorporateUser()?.id!==session.user.id)return;
+          workspaceMounted.current=true;
+          setWorkspace(()=>module.Workspace);
+        }
+      }catch(e){
+        if(active)lock(e instanceof Error?e.message:'Corporate sign-in is unavailable. Please try again.');
+      }finally{checking=false;if(active)setBusy(false);}
+    };
+    const onVisible=()=>{if(document.visibilityState==='visible')void check();};
+    const onStorage=(event:StorageEvent)=>{if(event.key===SIGNOUT_EVENT_KEY)lock('You have signed out. Please sign in again.');};
+    void check();
+    const interval=setInterval(()=>void check(),60000);
+    window.addEventListener('focus',onVisible);
+    window.addEventListener('pageshow',onVisible);
+    window.addEventListener('storage',onStorage);
+    document.addEventListener('visibilitychange',onVisible);
+    return()=>{
+      active=false;abort.abort();clearInterval(interval);clearTimeout(expiryTimer);
+      window.removeEventListener('focus',onVisible);window.removeEventListener('pageshow',onVisible);
+      window.removeEventListener('storage',onStorage);document.removeEventListener('visibilitychange',onVisible);
+    };
+  },[]);
+
+  const signIn=()=>{
+    clearLegacyEntry();setBusy(true);setError('');
+    location.assign(corporateLoginPath(location.href));
+  };
+  return Workspace?<Workspace/>:<SignInPage onEnter={signIn} busy={busy} error={error}/>;
 }
 
 createRoot(document.getElementById('root')!).render(<WelcomeGate/>);

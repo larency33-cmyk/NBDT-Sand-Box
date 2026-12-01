@@ -1,14 +1,34 @@
 import React,{useEffect,useState} from 'react';
 import {ShieldCheck,Shield,UserRound,LogIn,LogOut,Users,Plus,Check,KeyRound,Lock,Eye,EyeOff,UserX,UserCheck,X,AlertCircle,RefreshCw} from 'lucide-react';
 import {initPocAccounts,currentPocUser,loginPoc,logoutPoc,listPocAccounts,createPocAdmin,setPocAdminEnabled,resetPocAdminPassword,changeOwnPocPassword} from './poc-auth.mjs';
+import {getCorporateUser,signOutCorporate} from './corporate-session.mjs';
 export type AccessUser={id:string;username:string;name:string;role:'admin'|'super_admin';enabled:boolean;createdAt:string;lastLoginAt:string|null};
 export function usePocAccess(){const [user,setUser]=useState<AccessUser|null>(null);const [loading,setLoading]=useState(true);const [showLogin,setShowLogin]=useState(false);useEffect(()=>{let live=true;initPocAccounts().then(()=>{if(live){setUser(currentPocUser());setLoading(false);}}).catch(()=>{if(live)setLoading(false);});const onStorage=()=>setUser(currentPocUser());window.addEventListener('storage',onStorage);return()=>{live=false;window.removeEventListener('storage',onStorage);};},[]);return {user,loading,showLogin,setShowLogin,login:async(username:string,password:string)=>{const next=await loginPoc(username,password);setUser(next);setShowLogin(false);},logout:()=>{logoutPoc();setUser(null);},refresh:()=>setUser(currentPocUser())};}
 export function AccessChip({user,expanded,onLogin,onLogout,onManage}: {user:AccessUser|null;expanded:boolean;onLogin:()=>void;onLogout:()=>void;onManage:()=>void}){
   const [menuOpen,setMenuOpen]=useState(false);
+  const [signOutError,setSignOutError]=useState('');
+  const corporateUser=getCorporateUser();
   const roleLabel=!user?'Guest':user.role==='super_admin'?'Super Admin':'Admin';
-  const signOut=()=>{setMenuOpen(false);onLogout();};
+  const signOut=()=>{setMenuOpen(false);setSignOutError('');onLogout();if(corporateUser)void signOutCorporate().catch(()=>setSignOutError('Could not sign out. Please try again.'));};
   const manage=()=>{setMenuOpen(false);onManage();};
+  if(!user&&corporateUser)return <section className={'nb48-account '+(!expanded?'nb48-account-collapsed':'')} aria-label="Corporate account">
+    {expanded?<>
+      <div className="nb48-account-eyebrow">ACCOUNT</div>
+      <div className="nb48-account-identity">
+        <span className="nb47-role-icon nb47-role-icon-active" aria-hidden="true"><ShieldCheck size={18}/></span>
+        <span className="nb48-account-details"><strong title={corporateUser.name}>{corporateUser.name}</strong><small title={corporateUser.username}>{corporateUser.username}</small></span>
+        <span className="nb48-online-dot" title="Signed in with Microsoft"/>
+      </div>
+      <button className="nb48-account-action nb48-signin" type="button" title="Administrator sign in" onClick={onLogin}><LogIn size={16}/> Sign in</button>
+      <button className="nb48-account-action nb48-signout" type="button" onClick={signOut}><LogOut size={15}/> Sign out</button>
+    </>:<div className="nb48-account-compact">
+      <button type="button" className="nb48-avatar-button nb48-avatar-admin" title={corporateUser.name+' — account actions'} aria-label={corporateUser.name+' — account actions'} aria-expanded={menuOpen} onClick={()=>setMenuOpen(open=>!open)}><UserRound size={20}/><span className="nb48-avatar-presence"/></button>
+      {menuOpen&&<div className="nb48-account-popout" role="menu"><strong>{corporateUser.name}</strong><small>{corporateUser.username}</small><button role="menuitem" onClick={()=>{setMenuOpen(false);onLogin();}}><LogIn size={15}/> Sign in as admin</button><button role="menuitem" onClick={signOut}><LogOut size={15}/> Sign out</button></div>}
+    </div>}
+    {signOutError&&<small role="alert">{signOutError}</small>}
+  </section>;
   return <section className={'nb48-account '+(!expanded?'nb48-account-collapsed':'')} aria-label="Current access role">
+    {signOutError&&<small role="alert">{signOutError}</small>}
     {expanded?<>
       <div className="nb48-account-eyebrow">ACCOUNT</div>
       <div className="nb48-account-identity">
