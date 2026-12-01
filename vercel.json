@@ -2,12 +2,22 @@
   "rewrites": [
     {
       "source": "/",
-      "has": [{"type": "query", "key": "code"}],
+      "has": [
+        {
+          "type": "query",
+          "key": "code"
+        }
+      ],
       "destination": "/api/auth/callback"
     },
     {
       "source": "/",
-      "has": [{"type": "query", "key": "error"}],
+      "has": [
+        {
+          "type": "query",
+          "key": "error"
+        }
+      ],
       "destination": "/api/auth/callback"
     },
     {
@@ -16,8 +26,23 @@
     }
   ],
   "framework": "vite",
-  "functions": {"api/auth/*.js": {"maxDuration": 30}},
+  "functions": {
+    "api/auth/*.js": {
+      "maxDuration": 30
+    }
+  },
   "installCommand": "npm install --package-lock=false",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    }
+  ]
 }

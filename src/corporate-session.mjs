@@ -1,4 +1,5 @@
 import { welcomeTarget } from './signin-model-v099.mjs';
+import {cleanLoginTarget} from './sso-callback-route.mjs';
 
 let corporateUser = null; // Display information only; never an authentication decision.
 export const getCorporateUser = () => corporateUser;
@@ -6,6 +7,7 @@ export const setCorporateUser = user => { corporateUser = user; };
 export const SIGNOUT_EVENT_KEY = 'nbdt_corporate_signout_v128';
 
 const messages = {
+  callback_unavailable: 'The sign-in callback is unavailable. Please contact the NBDT site administrator.',
   configuration: 'Corporate sign-in is not configured on this deployment. Please contact the site administrator.',
   provider_unavailable: 'Microsoft sign-in is temporarily unavailable. Please try again.',
   access_denied: 'Sign-in was cancelled or your account does not have access. Please try again or contact your IT team.',
@@ -32,7 +34,7 @@ export function rememberCorporateIdentity(user, storage) {
 
 export function corporateLoginPath(href) {
   const url = new URL(href);
-  const target = welcomeTarget(href) || url.pathname + url.search + url.hash;
+  const target = cleanLoginTarget(new URL(welcomeTarget(href) || href, url.origin).href);
   return '/api/auth/login?returnTo=' + encodeURIComponent(target);
 }
 

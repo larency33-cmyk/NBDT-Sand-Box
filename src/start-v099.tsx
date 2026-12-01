@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SignInPage} from './signin-v099';
+import {rootCallbackTarget} from './sso-callback-route.mjs';
 import {workspaceApi} from './demo-store.mjs';
 import {
   SIGNOUT_EVENT_KEY, clearLegacyEntry, corporateErrorMessage, corporateLoginPath,
@@ -88,4 +89,12 @@ function WelcomeGate(){
   return Workspace?<Workspace/>:<SignInPage onEnter={signIn} busy={busy} error={error}/>;
 }
 
-createRoot(document.getElementById('root')!).render(<WelcomeGate/>);
+// Forward an OAuth response even if the host serves static HTML before rewrites.
+const callbackTarget=rootCallbackTarget(location.href);
+if(callbackTarget){
+  location.replace(callbackTarget);
+}else if(/^\/api\/auth\/callback\/?$/.test(location.pathname)){
+  location.replace('/signin?auth_error=callback_unavailable');
+}else{
+  createRoot(document.getElementById('root')!).render(<WelcomeGate/>);
+}

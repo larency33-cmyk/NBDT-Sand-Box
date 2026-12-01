@@ -1,0 +1,17 @@
+name: Package SSO callback fix
+on:
+  push:
+    branches: [main, 'feature/corporate-rbac-v129']
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/package-sso-fix.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NBDT-SSO-fix-archives
+          path: release-artifacts/*.zip

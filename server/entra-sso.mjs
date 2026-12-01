@@ -89,6 +89,10 @@ export function createSsoHandlers({ environment = process.env, configuration = l
     try {
       settings = settingsForRequest();
       const input = new URL(request.url, settings.baseUrl);
+      if (['state','code','error'].some(key => input.searchParams.getAll(key).length > 1) ||
+          (input.searchParams.has('code') && input.searchParams.has('error'))) {
+        redirect(response, errorLocation('invalid_response')); return;
+      }
       const state = input.searchParams.get('state');
       cookieName = transactionCookieName(settings, state);
       const transaction = cookieName && await openCookie(settings, 'transaction', readCookies(request).get(cookieName), now());
@@ -104,7 +108,7 @@ export function createSsoHandlers({ environment = process.env, configuration = l
         return;
       }
       const config = await configuration(settings);
-      // Vercel rewrites /?code=... to /api/auth/callback. Token redemption must
+      // The root rewrite or browser fallback routes to /api/auth/callback. Token redemption must
       // still use the original root redirect URI registered with Microsoft.
       const authorizationResponse = new URL(settings.redirectUri);
       authorizationResponse.search = input.search;

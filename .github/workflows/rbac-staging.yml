@@ -1,20 +1,9 @@
-name: RBAC staging validation and archives
+name: RBAC staging validation
 on:
   push:
     branches: ['feature/corporate-rbac-v129']
   workflow_dispatch:
 jobs:
-  package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: python3 scripts/package-rbac.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NBDT-v0.6.129-archives
-          path: release-artifacts/*.zip
   validate:
     runs-on: ubuntu-latest
     steps:
@@ -26,3 +15,9 @@ jobs:
       - run: node --test tests/rbac-policy.test.mjs
       - run: npm run test:sso
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Browser callback routing regression
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/nbdt-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          NBDT_TEST_ORIGIN=http://127.0.0.1:4173 node tests/browser/sso-callback-routing.cjs
