@@ -53,9 +53,9 @@ function WelcomeGate(){
         clearLegacyEntry();
         const {user,storageMode}=await workspaceApi('identity');
         if(!active)return;
-        if(user.id!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
+        if(user.id.toLowerCase()!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
         if(previous?.storageMode&&previous.storageMode!==(storageMode||'shared')){location.reload();return;}
-        setCorporateUser({...session.user,...user,storageMode:storageMode||'shared'});
+        setCorporateUser({...session.user,...user,id:user.id.toLowerCase(),storageMode:storageMode||'shared'});
         window.dispatchEvent(new Event('nbdt-role'));
         clearTimeout(expiryTimer);
         expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());

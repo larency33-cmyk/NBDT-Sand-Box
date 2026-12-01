@@ -10,6 +10,16 @@ on:
 jobs:
   production-build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nbdt
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: nbdt
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U nbdt" --health-interval 5s --health-timeout 5s --health-retries 10
     timeout-minutes: 15
     steps:
       - name: Checkout source
@@ -26,6 +36,10 @@ jobs:
         run: npm run test:sso
       - name: RBAC policy tests
         run: node --test tests/rbac-policy.test.mjs
+      - name: PostgreSQL integration test
+        run: node --test tests/rbac-postgres.test.mjs
+        env:
+          NBDT_TEST_DATABASE_URL: postgresql://nbdt:fixture@localhost:5432/nbdt
       - name: Registry and Reassign regression tests
         run: node --test tests/tracker-reassign-v094.test.mjs tests/tracker-build-guard-v095.test.mjs tests/registry-filter-delete-v096.test.mjs tests/registry-connection-icons-v097.test.mjs
       - name: Install Chromium for callback regression

@@ -4,6 +4,7 @@ import {readSession} from './sso-cookies.mjs';
 import {allowedRecordWrite,assignableRoles,canManage,recordKind,uuid,ownerIdentity} from './rbac-policy.mjs';
 const {Pool}=pg;
 let pool;
+export async function closeRbacPool(){const active=pool;pool=undefined;await active?.end();}
 const norm=v=>String(v||'').trim().toLowerCase();
 class HttpError extends Error{constructor(status,message){super(message);this.status=status;}}
 const fail=(status,message)=>{throw new HttpError(status,message);};

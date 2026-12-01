@@ -69,11 +69,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   assert.ok(page.url().endsWith('/projects/legend-ots/assignment'),'original deep link preserved');
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('nbdt_poc_session_v047')),null,'a corporate session does not grant admin');
   assert.equal(await page.locator('.nb99-scene').count(),0,'scene unmounted after entering');
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('heading',{name:'Sign in to NBDT',exact:true}).waitFor();
-  assert.equal(await page.locator('input[autocomplete="username"]').count(),1,'existing administrator username field preserved');
-  assert.equal(await page.locator('input[autocomplete="current-password"]').count(),1,'existing administrator password field preserved');
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  assert.equal(await page.getByLabel('Corporate account').getByRole('button').count(),0);
   await page.reload();await page.getByRole('heading',{name:'Assignment',exact:true}).waitFor();
   assert.equal(await page.locator('[data-testid="nbdt-welcome"]').count(),0,'valid server session preserves entry on refresh');
   await page.evaluate(async()=>{
@@ -87,7 +83,7 @@ async function freePort(){const server=net.createServer();await new Promise((ok,
   await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(100);
   assert.ok((await page.evaluate(()=>document.querySelector('.nb99-scene').getAnimations({subtree:true}).map(a=>a.playState))).every(s=>s==='paused'),'reduced motion freezes scene');
   assert.deepEqual(errors,[],'no browser runtime errors');
-  console.log('PASS welcome: deferred workspace, mocked corporate session, preserved deep links and administrator login');
+  console.log('PASS welcome: deferred workspace, mocked corporate session, preserved deep links and corporate profile');
   console.log('PASS animation: shared pause, 8-second names, forward shipment, exact 0/40-second frame match and reduced motion');
   console.log('PASS layouts: mobile, laptop, ultrawide, 32:9; names read from saved Assignment');
  }finally{if(browser)await browser.close();server.kill('SIGTERM');}
