@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SignInPage} from './signin-v099';
+import {rootCallbackTarget} from './sso-callback-route.mjs';
 import {
   SIGNOUT_EVENT_KEY, clearLegacyEntry, corporateErrorMessage, corporateLoginPath,
   fetchCorporateSession, getCorporateUser, rememberCorporateIdentity, setCorporateUser,
@@ -83,4 +84,15 @@ function WelcomeGate(){
   return Workspace?<Workspace/>:<SignInPage onEnter={signIn} busy={busy} error={error}/>;
 }
 
-createRoot(document.getElementById('root')!).render(<WelcomeGate/>);
+// The root URL registered in Entra must remain unchanged. Vercel may
+// serve the SPA on that URL before applying the query-conditional rewrite.
+// Do not start the session gate until the server consumes the response.
+const callbackTarget=rootCallbackTarget(location.href);
+if(callbackTarget){
+  location.replace(callbackTarget);
+}else if(/^\/api\/auth\/callback\/?$/.test(location.pathname)){
+  // An incorrectly routed callback must fail closed, never retry itself.
+  location.replace('/signin?auth_error=callback_unavailable');
+}else{
+  createRoot(document.getElementById('root')!).render(<WelcomeGate/>);
+}

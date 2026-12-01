@@ -124,3 +124,6 @@ configured sandbox and the user's interactive Microsoft sign-in.
 For the future production site, set its own Entra **Prod** client ID/secret,
 canonical origin and matching registered root **Web** redirect URI. Use a distinct
 session key. The sandbox defaults must not be used for the production registration.
+
+## Root callback fallback (v0.6.130)
+If the registered root redirect URL is served as static HTML before Vercel's query rewrite, the browser entry point forwards the original query to `/api/auth/callback` using same-origin `location.replace` before starting the React session gate. The server still validates state, nonce, PKCE, signed identity and the tenant and redeems against the original registered root redirect URI. No Entra configuration changes are required. The callback never grants entry based on a client flag. If the callback is misrouted to HTML too, the client displays a callback-unavailable error instead of repeating the navigation. Do not copy real authorization codes to tickets or logs.
