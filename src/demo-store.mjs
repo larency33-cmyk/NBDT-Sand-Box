@@ -1,9 +1,47 @@
-// Explicit single-browser demo adapter. No automatic fallback from a server failure.
-let db;const memory=new Map(),versions=new Map();let queue=Promise.resolve();
+// The existing workspace storage interface now uses shared, server-authorized records.
+import {getCorporateUser} from './corporate-session.mjs';
+export async function workspaceApi(action,data){
+ const opts={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
+ if(data!==undefined){opts.method='POST';opts.headers['Content-Type']='application/json';opts.headers['X-NBDT-CSRF']='1';opts.body=JSON.stringify({action,...data});}
+ const res=await fetch('/api/auth/workspace?action='+encodeURIComponent(action),opts);
+ let json;try{json=await res.json();}catch{throw Error('Corporate storage is unavailable.');}
+ if(!res.ok)throw Error(json.error||'Request failed.');
+ return json;
+}
+let memory=new Map(),versions=new Map(),queue=Promise.resolve(),generation=0;
 const notice=(state,message)=>window.dispatchEvent(new CustomEvent('nbdt-store',{detail:{state,message}}));
-export async function initDemoStore(){db=await new Promise((resolve,reject)=>{const r=indexedDB.open('nbdt-demo-v03',1);r.onupgradeneeded=()=>{r.result.createObjectStore('records',{keyPath:'key'});r.result.createObjectStore('audit',{keyPath:'id',autoIncrement:true});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other NBDT tabs to upgrade storage'));});const records=await new Promise((resolve,reject)=>{const r=db.transaction('records').objectStore('records').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});for(const r of records){memory.set(r.key,r.value);versions.set(r.key,r.version);}return true;}
-export const demoStorage={getItem:key=>memory.get(key)||null,setItem:(key,value)=>{if(memory.get(key)===value)return;commitRecord(key,value).catch(e=>notice('error',e.message));}};
-export function commitRecord(key,value){const operation=()=>new Promise((resolve,reject)=>{notice('saving','Saving demo data…');const expected=versions.get(key)||0;const tx=db.transaction(['records','audit'],'readwrite');let error;const store=tx.objectStore('records');const r=store.get(key);r.onsuccess=()=>{const current=r.result;if((current?.version||0)!==expected){error=Error('This project was updated in another tab. Export your draft and reload; no overwrite was performed.');tx.abort();return;}store.put({key,value,version:expected+1});tx.objectStore('audit').add({key,at:new Date().toISOString(),actor:'local-demo',action:'record.update',version:expected+1});};tx.oncomplete=()=>{memory.set(key,value);versions.set(key,expected+1);notice('saved','Saved in IndexedDB · demo only');resolve(true);};tx.onerror=()=>reject(error||tx.error||Error('Save failed'));tx.onabort=()=>reject(error||tx.error||Error('Save cancelled'));});const promise=queue.then(operation);queue=promise.catch(()=>{});return promise;}
-export async function importLegacyStorage(){const keys=Object.keys(localStorage).filter(k=>k.startsWith('nbdt_redesign_local_'));for(const key of keys){const target=key.replace('nbdt_redesign_local_','');if(!memory.has(target))await commitRecord(target,localStorage.getItem(key));}return keys.length;}
-export async function auditLog(){return new Promise((resolve,reject)=>{const r=db.transaction('audit').objectStore('audit').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-export async function reloadRecord(key){const r=await new Promise((resolve,reject)=>{const req=db.transaction('records').objectStore('records').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});if(r){memory.set(key,r.value);versions.set(key,r.version);}return r?.value||null;}
+export async function initDemoStore(){
+ const {records}=await workspaceApi('records');
+ generation++;memory=new Map(records.map(r=>[r.key,r.value]));versions=new Map(records.map(r=>[r.key,r.version]));return true;
+}
+export function commitRecord(key,value){
+ const currentGeneration=generation,actor=getCorporateUser()?.id;
+ const operation=async()=>{
+  if(generation!==currentGeneration||actor!==getCorporateUser()?.id)throw Error('Account changed. Reload before saving.');
+  if(memory.get(key)===value)return true;
+  try{
+   const result=await workspaceApi('record.write',{key,value,version:versions.get(key)||0});
+   if(generation!==currentGeneration||actor!==getCorporateUser()?.id)throw Error('Account changed. Reload before saving.');
+   memory.set(key,value);versions.set(key,result.version);notice('saved','Saved to shared corporate storage');return true;
+  }catch(e){notice('error',e.message);throw e;}
+ };
+ const result=queue.then(operation);queue=result.catch(()=>{});return result;
+}
+const personalKey='nbdt_last_project_id';
+const personalStorageKey=()=>personalKey+':'+getCorporateUser()?.id;
+export const demoStorage={
+ getItem:key=>{if(key===personalKey){try{return sessionStorage.getItem(personalStorageKey());}catch{return null;}}return memory.get(key)??null;},
+ setItem:(key,value)=>{
+  if(key===personalKey){try{sessionStorage.setItem(personalStorageKey(),value);}catch{}return;}
+  const role=getCorporateUser()?.role;
+  if(key==='nbdt_projects_list'&&role!=='super_admin'||key==='nbdt_user_projects'&&!['admin','super_admin'].includes(role))return;
+  if(!memory.has(key))return; // No automatic promotion of bundled demo defaults.
+  void commitRecord(key,value).catch(()=>{});
+ }
+};
+export async function auditLog(){return (await workspaceApi('audit')).audit;}
+export async function reloadRecord(key){
+ const {records}=await workspaceApi('records'),r=records.find(x=>x.key===key);
+ if(r){memory.set(key,r.value);versions.set(key,r.version);return r.value;}return null;
+}
+export async function importLegacyStorage(){throw Error('Local migration is disabled. Use the reviewed corporate migration process.');}

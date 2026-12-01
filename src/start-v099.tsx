@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SignInPage} from './signin-v099';
+import {workspaceApi} from './demo-store.mjs';
 import {
   SIGNOUT_EVENT_KEY, clearLegacyEntry, corporateErrorMessage, corporateLoginPath,
   fetchCorporateSession, getCorporateUser, rememberCorporateIdentity, setCorporateUser,
@@ -32,7 +33,7 @@ function WelcomeGate(){
 
     const lock=(message='')=>{
       clearTimeout(expiryTimer);
-      setCorporateUser(null);clearLegacyEntry();workspaceMounted.current=false;
+      setCorporateUser(null);clearLegacyEntry();workspaceMounted.current=false;workspaceRequest=null;
       if(active){setWorkspace(null);setBusy(false);if(message)setError(message);}
     };
     const check=async()=>{
@@ -48,7 +49,11 @@ function WelcomeGate(){
           return;
         }
         rememberCorporateIdentity(session.user);
-        setCorporateUser(session.user);
+        const {user}=await workspaceApi('identity');
+        if(!active)return;
+        if(user.id!==session.user.id.toLowerCase())throw Error('Corporate identity mismatch.');
+        setCorporateUser({...session.user,...user});
+        window.dispatchEvent(new Event('nbdt-role'));
         clearTimeout(expiryTimer);
         expiryTimer=setTimeout(()=>lock('Your session has expired. Please sign in again.'),session.expiresAt-Date.now());
         if(!/^\/signin\/?$/.test(location.pathname)&&!workspaceMounted.current){
