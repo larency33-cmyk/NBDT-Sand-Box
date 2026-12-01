@@ -41,3 +41,26 @@
 }
 /* Administration no longer needs reserved space for an upper-right account badge. */
 .nbdt-redesign.nb-app-root .nb47-console-header { padding-right:0!important; }
+
+/* v131 — compact corporate identity; no action buttons. */
+.nb48-account.nb131-profile{padding:10px 9px;gap:0;border-color:rgba(147,190,239,.16);background:rgba(255,255,255,.045);box-shadow:none;}
+.nb131-profile .nb48-account-details strong{overflow:hidden;text-overflow:ellipsis;font-size:12px;}
+.nb131-profile .nb48-account-details small{font-size:10px;overflow:hidden;text-overflow:ellipsis;}
+.nb131-avatar{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:10px;background:rgba(154,203,255,.13);color:#e2f1ff;}
+.nb131-profile.nb48-account-collapsed{padding:0;background:transparent;border:0;}
+.nb131-users{min-height:0;padding-bottom:24px;}
+.nb131-role-guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0;}
+.nb131-role-guide>div{background:#f5f8ff;border:1px solid #dce8f8;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px;color:#153960;}
+.nb131-role-guide strong{font-size:13px}.nb131-role-guide span{font-size:11px;color:#577191;}
+.nb131-users-heading{flex-wrap:wrap;gap:12px;}
+.nb131-user-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.nb131-user-filters label{display:flex;align-items:center;gap:7px;border:1px solid #d5e1f0;background:white;border-radius:9px;padding:8px;color:#6b8bae;}
+.nb131-user-filters input{min-width:0;width:180px;border:0;background:transparent;outline:0;color:#173b63;font-size:12px;}
+.nb131-user-filters select,.nb131-role-select{border:1px solid #d5e1f0;background:#f7faff;border-radius:8px;padding:7px 10px;color:#294968;font-size:12px;font-weight:650;}
+.nb131-role-admin{background:#e8f4ff;color:#1768ab;border-color:#bddcf5;}
+.nb131-user-identity{display:flex;align-items:center;gap:10px;}
+.nb131-table-avatar{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;background:#e9f2ff;color:#397bb6;border-radius:10px;}
+.nb131-user-identity>span:last-child{min-width:0;display:flex;flex-direction:column;}
+.nb131-success,.nb131-error,.nb131-empty{padding:10px 12px;font-size:12px;color:#577191;}
+.nb131-success{display:flex;gap:6px;align-items:center;color:#087847;}.nb131-error{color:#ab2727;}
+@media(max-width:720px){.nb131-role-guide{grid-template-columns:1fr;}.nb131-user-filters input{width:140px;}}
