@@ -1,0 +1,28 @@
+name: RBAC staging validation and archives
+on:
+  push:
+    branches: ['feature/corporate-rbac-v129']
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/package-rbac.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NBDT-v0.6.129-archives
+          path: release-artifacts/*.zip
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --package-lock=false
+      - run: node --test tests/rbac-policy.test.mjs
+      - run: npm run test:sso
+      - run: npm run build
