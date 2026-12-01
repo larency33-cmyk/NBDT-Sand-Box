@@ -24,6 +24,24 @@ Base revision: v0.6.127, commit `2fe439e4a70325daf77213ed3ad97246e8d82861`.
   when secrets are absent. A direct project URL also stays on the welcome screen.
 - `git diff --check`: passed.
 
+## Configured sandbox deployment
+
+- Both `NBDT_ENTRA_CLIENT_SECRET` and `NBDT_SESSION_SECRET` were saved as **Secret**
+  variables for **Production** in the existing `nbdt-sand-box` Vercel project.
+  Their values are not in source, archives or this report.
+- The configured deployment reached **Ready**:
+  `https://vercel.com/larency33-cmyks-projects/nbdt-sand-box/6huvQd1Gag5Rz5Yk3YssnfrRDvUR`.
+  Its application source is commit `0b3213dfc145052913b6e6a80317eb2118db22d0`.
+- On the public `https://nbdt-sand-box.vercel.app/` domain, selecting **Sign in
+  with corporate SSO** successfully reached Microsoft's **Sign in to your account**
+  page, with the supplied tenant/client IDs, root redirect URI, code flow and PKCE.
+  The email/phone field and **Next** button were visibly present. No configuration
+  or registration error was shown.
+- Corporate credentials were not entered during this verification. The live
+  token exchange, MFA, company access policies and authenticated return to the
+  workspace still need the user's interactive sign-in. Signed-token tests above
+  verify the callback/session logic separately.
+
 ## Existing general-suite failures
 
 Before adding the final storage regression test, the full suite produced
@@ -42,11 +60,10 @@ CSS selector and large application chunks. Neither blocks the build.
   smoke:sso`, but could not run here: the available `/usr/bin/chromium` launcher
   has no underlying browser binary. Cloud-browser checks above were performed
   instead. The full success/logout UI fixture is not claimed as executed.
-- The real corporate Microsoft round trip has not been completed. It requires
-  the two server secrets on the Vercel environment serving the sandbox, a fresh
-  deployment and the user's interactive Microsoft sign-in/MFA.
-- Vercel dashboard access currently requires account sign-in. No real secret
-  values are committed or placed in the archives. See `SSO_SETUP.md`.
+- The initial live Microsoft authorization redirect is verified as described
+  above; the complete corporate round trip still requires the user's interactive
+  Microsoft sign-in/MFA. No real secret values are committed or placed in the
+  archives. See `SSO_SETUP.md` for repeatable deployment instructions.
 - Existing storage and POC administrator roles remain browser-local. This release
   adds corporate authentication; it does not migrate shared data or implement
   corporate administrator role management.

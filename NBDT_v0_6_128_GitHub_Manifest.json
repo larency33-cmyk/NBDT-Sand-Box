@@ -39,8 +39,8 @@
     },
     {
       "path": "VALIDATION_v0_6_128.md",
-      "sha256": "175f6046b61b308b21ddcd4ad36a163385150f1cf25ee3e9356fad85543c561b",
-      "bytes": 3072
+      "sha256": "b9c4906344dd07a7b38b5076da6392416dbe1c330549caa71b78c87c15072b9a",
+      "bytes": 4136
     },
     {
       "path": "api/auth/callback.js",
